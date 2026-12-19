@@ -78,3 +78,15 @@ If a computer keyboard is connected, the player can type into the search box dir
 - The view is built from YARG's own widgets. On nightly, `RuntimeNavigatable.Attach` gives runtime-created cells YARG's selection visuals; on stable, rows are cloned from the Profiles page like the rest of the browse page.
 - While open, it pushes its own `NavigationScheme` with one entry per action above, and pops it on close. The help bar then shows the labels.
 - It's one reusable component: the browse page's search box opens it now, and later text fields reuse it.
+
+## Upstreaming it into YARG
+
+Every text field in YARG (music-library search, profile names) would benefit, so the keyboard is worth offering to YARG itself. The plan:
+
+1. **Ask first.** YARG's `CONTRIBUTING.md` strongly recommends discussing a large change on their Discord before a PR ("If you make a large change without discussing it with the maintainers first, your PR may be denied"). Someone may already be on it, or it may be on their YouTrack board. Crono141 asks, since he'd be the submitter.
+2. **Prove it in the plugin first** (Phase 4). The plugin needs a keyboard anyway for as long as YARG has none, and testing it on real guitars and drums gives the design, and the video their PR template asks for, before anyone writes Unity prefabs.
+3. **If they're interested:** fork `YARC-Official/YARG`, branch from **`dev`** (PRs on `master` are refused), and port it as YARG code: `TextEntryModel` plus a prefab, attached to YARG's text fields. Prefab work needs the Unity editor (6000.3.5f2, available for Linux) on Crono141's machine; there's no Unity in the cloud sandbox. The upstream work lives in that fork, not in a separate repo, and nothing here needs a separate repo either: the plugin keeps its own copy until YARG ships one.
+4. **YARG's rules on AI-assisted PRs** (`CONTRIBUTING.md`, "AI Coding Assistants"): AI-written code is allowed, but the submitter must understand and be able to defend all of it, and **all human-facing text must be written by a human**: code comments, documentation, user-facing strings, commit messages, and the PR title and description. So in the upstream port, Claude writes the code with no comments, and Crono141 writes every comment, UI string, commit message and the PR description. Assets (sprites, sounds) must not be AI-generated either; reuse YARG's existing UI pieces.
+5. **License:** the keyboard code here is MIT and our own, so it can go into YARG (LGPL-3.0) as a contribution.
+
+Once YARG has its own keyboard, the plugin uses YARG's and drops its copy.
