@@ -1,18 +1,22 @@
 using System;
 using System.Linq;
 using BepInEx;
+using BepInEx.Configuration;
+using BepInEx.Logging;
+using HarmonyLib;
 using UnityEngine;
+using YargSongBrowser.Downloads;
 using YargSongBrowser.Game;
+using YargSongBrowser.UI;
 
 namespace YargSongBrowser
 {
     /// <summary>
-    /// Entry point. Phase 0 only proves the plugin loads into YARG and can read it: it logs YARG's version, checks
-    /// every YARG internal later phases depend on (<see cref="HookTargets"/>), and logs the library's song count once
-    /// YARG's startup scan has finished, then again whenever a rescan changes it.
+    /// Entry point. Logs YARG's version, checks every YARG internal the plugin depends on (<see cref="HookTargets"/>),
+    /// logs the library's song count once YARG's startup scan has finished (and again whenever a rescan changes it),
+    /// and adds the Song Browser page to the main menu (<see cref="MenuEntry"/>).
     ///
-    /// Nothing here patches YARG. A failure reading YARG switches that reading off and is logged, never thrown into
-    /// the game.
+    /// A failure reading or patching YARG switches that feature off and is logged, never thrown into the game.
     /// </summary>
     [BepInPlugin(MyPluginInfo.PLUGIN_GUID, MyPluginInfo.PLUGIN_NAME, MyPluginInfo.PLUGIN_VERSION)]
     public sealed class Plugin : BaseUnityPlugin
@@ -37,10 +41,35 @@ namespace YargSongBrowser
         private int _lastCount = -1;
 
         internal static HookChecker.Result Hooks { get; private set; }
+        internal static ManualLogSource Log { get; private set; }
+
+        /// <summary>Where downloaded songs go. Set on the Song Browser page; empty means the default.</summary>
+        internal static ConfigEntry<string> FolderSetting { get; private set; }
+
+        /// <summary>Writes YARG's menu hierarchy to BepInEx/song-browser-menu-dump.txt when the main menu loads.</summary>
+        internal static ConfigEntry<bool> DumpMenus { get; private set; }
+
+        private Harmony _harmony;
 
         private void Awake()
         {
+            Log = Logger;
             Logger.LogInfo($"{MyPluginInfo.PLUGIN_NAME} {MyPluginInfo.PLUGIN_VERSION} loaded.");
+
+            FolderSetting = Config.Bind("Downloads", "Folder", DownloadFolderRules.DefaultFolder(),
+                "Where downloaded songs go. Change it on the Song Browser page, which also adds it to YARG's song folders.");
+            DumpMenus = Config.Bind("Debug", "DumpMenus", false,
+                "Write YARG's menu hierarchy to BepInEx/" + HierarchyDump.FileName + " each time the main menu loads.");
+
+            try
+            {
+                _harmony = new Harmony(MyPluginInfo.PLUGIN_GUID);
+                MenuEntry.Install(_harmony);
+            }
+            catch (Exception e)
+            {
+                Logger.LogError($"Could not add the Song Browser menu entry: {e}");
+            }
         }
 
         private void Update()

@@ -11,6 +11,41 @@ Used in:
 - `src/YargSongBrowser.csproj`, `Directory.Build.props`, `local.props.example`: building against an installed YARG's assemblies through a git-ignored `local.props`, and the deploy step.
 - `src/Game/YargProbe.cs`: keeping YARG-facing calls in `NoInlining` methods so a renamed YARG member fails at a catchable call site.
 
+## YargNetplay
+
+<https://github.com/Johnnycyan/YargNetplay>, MIT license.
+
+Used in:
+
+- `src/UI/SongBrowserPage.cs` (from `src/UI/OnlinePage.cs`): building a full page by cloning YARG's Profiles page, stripping its logic, registering it with `MenuManager`; the folder row and button row; lining up the sidebar buttons.
+- `src/UI/ProfilesTemplate.cs`: which parts of the Profiles page to keep, over both of its layouts.
+- `src/UI/MenuEntry.cs` (from `src/UI/MainMenuButton.cs`): the main-menu entry cloned from Quickplay.
+- `src/UI/HierarchyDump.cs`, `src/UI/Notify.cs`: the menu dump and safe toasts.
+
+```
+MIT License
+
+Copyright (c) 2026 Johnnycyan
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+```
+
 ## YARGLE
 
 <https://github.com/djrobson5/YARGLE>, MIT license.
@@ -102,7 +137,3 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
-
-## Planned
-
-- YargNetplay, <https://github.com/Johnnycyan/YargNetplay> (MIT, Copyright (c) 2026 Johnnycyan): the planned source for Phases 3 and 4. Its full MIT text goes here when code from it is first added.

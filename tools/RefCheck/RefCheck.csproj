@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Checks a built plugin DLL against another YARG install: every member it references in YARG's and Unity's
+       assemblies must exist there with the same signature. Run it on the nightly-built DLL with a stable install's
+       Managed folder to see whether one DLL still serves both. Offline, no Unity needed. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net8.0</TargetFramework>
+    <Nullable>disable</Nullable>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="System.Reflection.MetadataLoadContext" Version="8.0.1" />
+  </ItemGroup>
+</Project>

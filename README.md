@@ -2,7 +2,7 @@
 
 A BepInEx 5 plugin for [YARG](https://github.com/YARC-Official/YARG) that will add a **Song Browser** screen to YARG's own menus: search, filter and sort song sites' YARG-compatible songs (first [Rhythmverse](https://rhythmverse.co); Chorus Encore and others later), download them into a songs folder, and play them without leaving the game, with a guitar, drums or a keyboard.
 
-**Status: Phase 2 (downloads) built, 2026-12-19.** Downloading and installing songs works from a terminal (`tools/SongQuery download`), checked with real files against YARG's own scanner; it isn't wired into the game yet. Phase 1 (the first song source, Rhythmverse) is done too. Phase 0 passed on nightly b4509: the plugin loads into YARG, logs YARG's version and library size, and checks the YARG internals later phases use. Phase 1 adds the first song source, Rhythmverse (search, browse, filter labels, disk cache) with tests against real saved responses; it isn't wired into the game yet. Try it from a terminal:
+**Status: the Song Browser page is in the game, 2026-12-19.** The main menu has a **Song Browser** entry. For now its page sets where downloaded songs go (and adds that folder to YARG's song folders); searching and downloading from it come in Phase 4. Downloading and installing (Phase 2) works from a terminal and was checked with real files against YARG's own scanner. The first song source, Rhythmverse (Phase 1), searches, browses and filters with a disk cache, tested against real saved responses. Phase 0 passed on nightly b4509. Try the source and the downloads from a terminal:
 
 ```bash
 dotnet run --project tools/SongQuery -- search "Iron Maiden" --instrument drums
@@ -27,8 +27,8 @@ Nightly is the main target; stable is kept working from the same DLL while that 
 | YARG | Builds | Hook audit | In game |
 |---|---|---|---|
 | b4509 (nightly) | (b4507 DLL) | 39/39 in game | Phase 0 passed |
-| b4507 (nightly) | yes | 39/39 | not yet |
-| v0.15.0 (stable) | yes | 39/39 | not yet |
+| b4507 (nightly) | yes | 50/50 | not yet |
+| v0.15.0 (stable) | yes, and RefCheck passes on the nightly-built DLL | 50/50 | not yet |
 
 ## Build
 
@@ -46,12 +46,19 @@ Check a YARG install for every internal the plugin uses, without running it:
 dotnet run --project tools/HookAudit -- "<YARG folder>/YARG_Data/Managed"
 ```
 
+Check that a DLL built against one YARG also binds to another (every YARG and Unity member it calls exists there with the same signature):
+
+```bash
+dotnet run --project tools/RefCheck -- src/bin/Release/netstandard2.1/YargSongBrowser.dll "<other YARG folder>/YARG_Data/Managed"
+```
+
 ## Layout
 
-- `src/Plugin.cs`: BepInEx entry point and startup checks.
+- `src/Plugin.cs`: BepInEx entry point, config and startup checks.
+- `src/UI/`: the Song Browser page (`SongBrowserPage.cs`, cloned from YARG's Profiles page) and its main-menu entry (`MenuEntry.cs`).
 - `src/Game/`: everything that touches YARG. `HookTargets.cs` lists every YARG internal used; `HookChecker.cs` checks them; `YargProbe.cs` reads YARG's public state.
 - `src/Sources/`: song sources behind one interface (`ISongSource`: search and download), the shared models and the disk cache. `src/Sources/Rhythmverse/`: the Rhythmverse source (its website API client, parser, dictionary and downloader). `src/Downloads/`: the download queue, installer and installed-songs index, the same for every source. None of these reference Unity or YARG; all are tested in `tests/`.
-- `tools/HookAudit/`: the offline hook check. `tools/SongQuery/`: searches and downloads from a terminal, through the plugin's own code.
+- `tools/HookAudit/`: the offline hook check. `tools/RefCheck/`: checks a built DLL binds to another YARG install. `tools/SongQuery/`: searches and downloads from a terminal, through the plugin's own code.
 - `docs/HOOKS.md`: YARG's hook points and how they differ between versions. `docs/INSTALL.md`: installing.
 - `docs/TEXT-INPUT.md`: how the browser works with the on-screen keyboard plugin ([Crono141/yarg-onscreen-keyboard](https://github.com/Crono141/yarg-onscreen-keyboard)). `docs/PLUGIN-MANAGER.md`: a planned tool that reinstalls BepInEx and plugins after YARG updates. `docs/LIBRARY.md`: where downloads go, single-folder scans, CON files.
 - `reference/`: prior-art repos cloned for reading (git-ignored).

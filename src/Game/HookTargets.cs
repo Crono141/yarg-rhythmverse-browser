@@ -42,6 +42,8 @@ namespace YargSongBrowser.Game
         public const string Library = "Library";
         /// <summary>Phase 4: the Song Browser page and its main-menu entry.</summary>
         public const string BrowsePage = "BrowsePage";
+        /// <summary>The download folder setting: YARG's folder picker and song folders.</summary>
+        public const string DownloadFolder = "DownloadFolder";
         /// <summary>YARG's toasts, for download notifications.</summary>
         public const string Toasts = "Toasts";
 
@@ -90,12 +92,25 @@ namespace YargSongBrowser.Game
             new HookTarget(BrowsePage, Navigation + "NavigationTextColorizer", "_defaultColors", MemberKind.Field),
             new HookTarget(BrowsePage, Navigation + "Navigator", "PushScheme", MemberKind.Method),
             new HookTarget(BrowsePage, Navigation + "Navigator", "PopScheme", MemberKind.Method),
+            new HookTarget(BrowsePage, Navigation + "NavigationScheme+Entry", null, MemberKind.Type),
             new HookTarget(BrowsePage, "YARG.Menu.Persistent.DialogManager", "ShowRenameDialog", MemberKind.Method),
             new HookTarget(BrowsePage, "YARG.Localization.LocalizeText", null, MemberKind.Type),
+            new HookTarget(BrowsePage, "YARG.Menu.MenuManager+Menu", "ProfileList", MemberKind.Field),
+            new HookTarget(BrowsePage, "YARG.Menu.ColoredButton", "OnClick", MemberKind.Property),
+            new HookTarget(BrowsePage, "YARG.Menu.ColoredButton", "Text", MemberKind.Property),
+            new HookTarget(BrowsePage, "YARG.Menu.ColoredButton", "SetBackgroundAndTextColor", MemberKind.Method),
+            new HookTarget(BrowsePage, "YARG.Menu.Data.MenuData", "Colors", MemberKind.Property),
+
+            // ---- DownloadFolder: the folder setting on the Song Browser page
+            new HookTarget(DownloadFolder, "YARG.Helpers.FileExplorerHelper", "OpenChooseFolder", MemberKind.Method),
+            new HookTarget(DownloadFolder, "YARG.Helpers.FileExplorerHelper", "OpenFolder", MemberKind.Method),
+            new HookTarget(DownloadFolder, "YARG.Helpers.PathHelper", "SetlistPath", MemberKind.Property),
+            new HookTarget(DownloadFolder, "YARG.Settings.SettingsManager", "SaveSettings", MemberKind.Method),
 
             // ---- Toasts
             new HookTarget(Toasts, "YARG.Menu.Persistent.ToastManager", "ToastInformation", MemberKind.Method),
             new HookTarget(Toasts, "YARG.Menu.Persistent.ToastManager", "ToastSuccess", MemberKind.Method),
+            new HookTarget(Toasts, "YARG.Menu.Persistent.ToastManager", "ToastWarning", MemberKind.Method),
             new HookTarget(Toasts, "YARG.Menu.Persistent.ToastManager", "ToastError", MemberKind.Method),
         };
     }

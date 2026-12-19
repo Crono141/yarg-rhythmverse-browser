@@ -176,8 +176,9 @@ Default download folder: `~/YARG Songs/Downloads` (set from the Song Browser pag
 |---|---|---|---|
 | `Startup` | 0 | `GlobalVariables.CurrentVersion`, `CurrentScene`, `LoadingScreen.IsActive`, `SongContainer.Count`, `PathHelper.PersistentDataPath`, `SettingsManager.Settings` | Plugin logs the error and goes idle |
 | `Library` | 3 | `SongSorting.SortEntries`, `SongCache.Entries`, `CacheHandler.RunScan`, `SngEntry.ProcessNewEntry`, `SongContainer.SongsByHash/RequestContainerRefresh/RunRefresh`, `MusicLibraryMenu.OnEnable/SetReload/RefreshAndReselect`, `SettingsManager.SaveSettings` | Downloads still install; the player is told to rescan |
-| `BrowsePage` | 4 | `MenuManager._menus/_openMenus/PushMenu/PopMenu`, `MenuObject.<Menu>k__BackingField`, `MainMenu.Start/QuickPlay`, Profiles prefab fields, `ProfileView`, navigation private fields, `Navigator.PushScheme/PopScheme`, `DialogManager.ShowRenameDialog`, `LocalizeText` | No menu entry; plugin logs why |
-| `Toasts` | 2+ | `ToastManager.ToastInformation/Success/Error` | Messages go to the log only |
+| `BrowsePage` | 4 | `MenuManager._menus/_openMenus/PushMenu/PopMenu`, `MenuManager.Menu.ProfileList`, `MenuObject.<Menu>k__BackingField`, `MainMenu.Start/QuickPlay`, Profiles prefab fields, `ProfileView`, navigation private fields, `Navigator.PushScheme/PopScheme`, `NavigationScheme.Entry`, `ColoredButton.OnClick/Text/SetBackgroundAndTextColor`, `MenuData.Colors`, `DialogManager.ShowRenameDialog`, `LocalizeText` | No menu entry; plugin logs why |
+| `DownloadFolder` | 4 | `FileExplorerHelper.OpenChooseFolder/OpenFolder`, `PathHelper.SetlistPath`, `SettingsManager.SaveSettings` | The folder can't be changed in game; edit `[Downloads] Folder` in the config |
+| `Toasts` | 2+ | `ToastManager.ToastInformation/Success/Warning/Error` | Messages go to the log only |
 
 Harmony patches planned so far, each with its reason:
 
@@ -195,4 +196,12 @@ Harmony patches planned so far, each with its reason:
 - **Which `sort_by` values work?** Only `update_date` and `downloads`; `title` and `artist` are ignored (`docs/RHYTHMVERSE.md`).
 - Still open: whether `rv` zips need anything YARG can't read, and the developer token.
 - New: what `Localize.Key` returns for an unknown key, for help-bar labels (Phase 4).
-- New: prefab child paths on Crono141's exact build, from a hierarchy dump (Phase 4).
+- New: prefab child paths on Crono141's exact build, from a hierarchy dump (Phase 4). Set `[Debug] DumpMenus = true` in the plugin's config; the dump goes to `BepInEx/song-browser-menu-dump.txt` when the main menu loads.
+
+## The Song Browser page (built)
+
+- **Main-menu entry:** a clone of Quickplay, inserted after it (after YargNetplay's "Online" entry when that plugin is installed). Postfix on `MainMenu.Start`, applied by hand after checking the method exists (`src/UI/MenuEntry.cs`).
+- **Page:** a clone of the Profiles page (`MenuManager.Menu.ProfileList`), registered as menu id `4361` (YargNetplay uses `4242`). The layout is detected at runtime: `HeaderWithTabs` under the page means the newer nightly layout (`ProfilesMenu`), otherwise v0.15.0's (`ProfileListMenu`). Types only one layout has (`ProfileCenterPane`, `ProfileSidebar`, `TooltipTrigger`, `TooltipCoordinator`) are looked up by name.
+- **Nightly vs stable signatures:** `NavigationScheme.Entry`'s constructor has one more parameter on nightly, and `Navigator.PushScheme` returns `UniTaskVoid` on nightly but `void` on stable. A direct call compiled against nightly would throw `MissingMethodException` on stable, so both go through reflection (`src/UI/NavSchemes.cs`). `tools/RefCheck` checks the rest.
+- **Folder picker:** `FileExplorerHelper.OpenChooseFolder(startDir, callback)` opens YARG's own in-game file browser (SimpleFileBrowser), blocks menu input while it's up, and calls back on the main thread. `FileExplorerHelper.OpenFolder(path)` opens the system file manager.
+- **Help-bar labels:** `Localize.Key` returns the key itself for an unknown key and logs a warning, so the page uses YARG's own `Menu.Common.Confirm` and `Menu.Common.Back`.
