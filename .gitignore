@@ -1,0 +1,16 @@
+# Build output
+bin/
+obj/
+dist/
+
+# Machine-specific build paths (copy local.props.example)
+local.props
+
+# Prior-art repos cloned for reading; never committed
+reference/
+
+# Editors
+*.user
+.vs/
+.idea/
+.vscode/
