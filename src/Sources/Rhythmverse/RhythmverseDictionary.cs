@@ -2,8 +2,9 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using Newtonsoft.Json.Linq;
+using YargSongBrowser.Sources;
 
-namespace YargRhythmverseBrowser.Rhythmverse
+namespace YargSongBrowser.Sources.Rhythmverse
 {
     /// <summary>
     /// The dictionary endpoint (<c>/api/yarg/dictionary/list</c>): display labels for the codes the list and search

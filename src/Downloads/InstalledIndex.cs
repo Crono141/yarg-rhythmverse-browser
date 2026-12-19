@@ -1,13 +1,13 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
-using YargRhythmverseBrowser.Rhythmverse;
+using YargSongBrowser.Sources;
 
-namespace YargRhythmverseBrowser.Downloads
+namespace YargSongBrowser.Downloads
 {
     /// <summary>
-    /// What's already in the songs folder, from its <c>rhythmverse.json</c> records: for "In library" badges and to skip
-    /// downloading the same file twice (by file id, or by Rhythmverse's file hash when the same file was re-listed).
+    /// What's already in the songs folder, from its <c>song-browser.json</c> records: for "In library" badges and to skip
+    /// downloading the same file twice (by source and file id, or by the source's file hash when it was re-listed).
     /// </summary>
     public sealed class InstalledIndex
     {
@@ -24,7 +24,7 @@ namespace YargRhythmverseBrowser.Downloads
 
         public int Count { get { lock (_lock) return _byFileId.Count; } }
 
-        /// <summary>Reads every <c>&lt;root&gt;/*/rhythmverse.json</c> again.</summary>
+        /// <summary>Reads every <c>&lt;root&gt;/*/song-browser.json</c> again.</summary>
         public void Refresh()
         {
             var byId = new Dictionary<string, InstalledSong>(StringComparer.Ordinal);
@@ -36,7 +36,7 @@ namespace YargRhythmverseBrowser.Downloads
                     var record = InstallRecord.Read(folder);
                     if (record == null || record.FileId.Length == 0) continue;
                     var song = new InstalledSong { Folder = folder, Record = record };
-                    byId[record.FileId] = song;
+                    byId[record.Key] = song;
                     if (record.GameFileHash.Length > 0) byHash[record.GameFileHash] = song;
                 }
             }
@@ -52,7 +52,7 @@ namespace YargRhythmverseBrowser.Downloads
             lock (_lock)
             {
                 var song = new InstalledSong { Folder = folder, Record = record };
-                _byFileId[record.FileId] = song;
+                _byFileId[record.Key] = song;
                 if (record.GameFileHash.Length > 0) _byHash[record.GameFileHash] = song;
             }
         }
@@ -62,7 +62,7 @@ namespace YargRhythmverseBrowser.Downloads
         {
             lock (_lock)
             {
-                if (_byFileId.TryGetValue(song.FileId, out var installed)) return installed;
+                if (_byFileId.TryGetValue(song.Key, out var installed)) return installed;
                 if (song.GameFileHash.Length > 0 && _byHash.TryGetValue(song.GameFileHash, out installed)) return installed;
                 return null;
             }
@@ -76,7 +76,7 @@ namespace YargRhythmverseBrowser.Downloads
         public string Folder;
         public InstallRecord Record;
 
-        /// <summary>Rhythmverse changed the file since it was downloaded (Phase 5 builds on this).</summary>
+        /// <summary>The source changed the file since it was downloaded (Phase 5 builds on this).</summary>
         public bool IsOutdated(SongFile current) =>
             current.FileUpdated.Length > 0 && Record.FileUpdated.Length > 0 &&
             string.CompareOrdinal(current.FileUpdated, Record.FileUpdated) > 0;

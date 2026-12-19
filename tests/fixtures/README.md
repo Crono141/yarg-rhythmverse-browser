@@ -7,5 +7,5 @@ Saved Rhythmverse responses the parser and client tests read.
   is known to mix.
 - `*.real.json` are real responses saved on 2026-12-19 (search, browse by downloads, an empty search, the dictionary, the filters list).
 - More real responses join them: run the query tool with `--save`, for example
-  `dotnet run --project tools/RvQuery -- search "Iron Maiden" --instrument drums --save tests/fixtures/search-iron-maiden-drums.real.json`,
+  `dotnet run --project tools/SongQuery -- search "Iron Maiden" --instrument drums --save tests/fixtures/search-iron-maiden-drums.real.json`,
   then add a test that reads the file. Real files are what the parser has to keep up with.

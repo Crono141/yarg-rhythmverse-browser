@@ -2,9 +2,9 @@ using System;
 using System.IO;
 using System.Text;
 
-namespace YargRhythmverseBrowser.Downloads
+namespace YargSongBrowser.Downloads
 {
-    /// <summary>What a downloaded file is, decided by its first bytes, never its name (Rhythmverse names are unreliable).</summary>
+    /// <summary>What a downloaded file is, decided by its first bytes, never its name (download names are unreliable).</summary>
     public enum PayloadKind
     {
         Unknown,

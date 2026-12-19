@@ -2,9 +2,9 @@ using System;
 using System.IO;
 using System.Linq;
 using System.Reflection;
-using YargRhythmverseBrowser.Game;
+using YargSongBrowser.Game;
 
-namespace YargRhythmverseBrowser.Tools
+namespace YargSongBrowser.Tools
 {
     /// <summary>Prints which YARG hook targets exist in an install's managed DLLs. Exit code 1 if any are missing.</summary>
     internal static class Program

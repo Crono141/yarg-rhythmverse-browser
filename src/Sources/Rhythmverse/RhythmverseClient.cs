@@ -5,8 +5,9 @@ using System.Net.Http;
 using System.Threading;
 using System.Threading.Tasks;
 using Newtonsoft.Json.Linq;
+using YargSongBrowser.Sources;
 
-namespace YargRhythmverseBrowser.Rhythmverse
+namespace YargSongBrowser.Sources.Rhythmverse
 {
     /// <summary>
     /// Talks to Rhythmverse's website API. It's undocumented and can change without notice, so everything about it is
@@ -95,8 +96,8 @@ namespace YargRhythmverseBrowser.Rhythmverse
         {
             var form = new List<KeyValuePair<string, string>>
             {
-                Pair("sort[0][sort_by]", string.IsNullOrWhiteSpace(query.SortBy) ? SortBy.Updated : query.SortBy.Trim()),
-                Pair("sort[0][sort_order]", query.Descending ? "DESC" : "ASC"),
+                Pair("sort[0][sort_by]", SortField(query.Sort)),
+                Pair("sort[0][sort_order]", "DESC"),
                 Pair("data_type", "full"),
                 Pair("page", ClampPage(query.Page).ToString()),
                 Pair("records", ClampRecords(query.Records).ToString()),
@@ -112,6 +113,12 @@ namespace YargRhythmverseBrowser.Rhythmverse
             }
             return form;
         }
+
+        /// <summary>
+        /// The site's sort fields (checked live on 2026-12-19): update_date and downloads work; title and artist are
+        /// ignored, so sorting by those has to happen on our side. See docs/RHYTHMVERSE.md.
+        /// </summary>
+        public static string SortField(SongSort sort) => sort == SongSort.MostDownloaded ? "downloads" : "update_date";
 
         private static int ClampPage(int page) => Math.Max(1, page);
         private static int ClampRecords(int records) => Math.Min(100, Math.Max(1, records));
@@ -131,7 +138,7 @@ namespace YargRhythmverseBrowser.Rhythmverse
 
             // Only cache answers that parse as a successful envelope; errors and HTML pages get retried next time.
             try { RhythmverseParser.ParseData(json); }
-            catch (RhythmverseException) { return json; }
+            catch (SourceException) { return json; }
             _cache?.PutText(cacheKey, json);
             return json;
         }
@@ -147,18 +154,18 @@ namespace YargRhythmverseBrowser.Rhythmverse
                 {
                     string body = response.Content != null ? await response.Content.ReadAsStringAsync().ConfigureAwait(false) : "";
                     if (!response.IsSuccessStatusCode)
-                        throw new RhythmverseException($"Rhythmverse answered HTTP {(int) response.StatusCode} {response.ReasonPhrase}.");
+                        throw new SourceException($"Rhythmverse answered HTTP {(int) response.StatusCode} {response.ReasonPhrase}.");
                     LastResponse = body;
                     return body;
                 }
             }
             catch (HttpRequestException e)
             {
-                throw new RhythmverseException("Couldn't reach Rhythmverse: " + e.Message, e);
+                throw new SourceException("Couldn't reach Rhythmverse: " + e.Message, e);
             }
             catch (TaskCanceledException e) when (!cancel.IsCancellationRequested)
             {
-                throw new RhythmverseException("Rhythmverse took too long to answer.", e);
+                throw new SourceException("Rhythmverse took too long to answer.", e);
             }
             finally
             {

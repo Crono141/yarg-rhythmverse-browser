@@ -2,9 +2,10 @@ using System;
 using System.IO;
 using System.Linq;
 using Xunit;
-using YargRhythmverseBrowser.Rhythmverse;
+using YargSongBrowser.Sources;
+using YargSongBrowser.Sources.Rhythmverse;
 
-namespace YargRhythmverseBrowser.Tests
+namespace YargSongBrowser.Tests
 {
     public class ParserTests
     {
@@ -28,6 +29,8 @@ namespace YargRhythmverseBrowser.Tests
         {
             var song = Search().Songs[0];
             Assert.Equal("0123456789abcdef0123456789abcdef", song.FileId);
+            Assert.Equal("rhythmverse", song.Source);
+            Assert.True(song.IsCon);
             Assert.Equal("Iron Maiden", song.Artist);
             Assert.Equal("The Trooper", song.Title);
             Assert.Equal("Piece of Mind", song.Album);
@@ -105,22 +108,22 @@ namespace YargRhythmverseBrowser.Tests
         [Fact]
         public void An_error_status_becomes_an_exception_with_the_message()
         {
-            var e = Assert.Throws<RhythmverseException>(() => RhythmverseParser.ParseSongPage(Fixture("error.synthetic.json"), 1, 25));
+            var e = Assert.Throws<SourceException>(() => RhythmverseParser.ParseSongPage(Fixture("error.synthetic.json"), 1, 25));
             Assert.Contains("Too many requests", e.Message);
         }
 
         [Fact]
         public void An_html_page_becomes_a_clear_exception()
         {
-            var e = Assert.Throws<RhythmverseException>(() => RhythmverseParser.ParseSongPage(Fixture("html.synthetic.html"), 1, 25));
+            var e = Assert.Throws<SourceException>(() => RhythmverseParser.ParseSongPage(Fixture("html.synthetic.html"), 1, 25));
             Assert.Contains("web page", e.Message);
         }
 
         [Fact]
         public void Broken_json_becomes_an_exception()
         {
-            Assert.Throws<RhythmverseException>(() => RhythmverseParser.ParseSongPage("{ \"status\": ", 1, 25));
-            Assert.Throws<RhythmverseException>(() => RhythmverseParser.ParseSongPage("", 1, 25));
+            Assert.Throws<SourceException>(() => RhythmverseParser.ParseSongPage("{ \"status\": ", 1, 25));
+            Assert.Throws<SourceException>(() => RhythmverseParser.ParseSongPage("", 1, 25));
         }
 
         [Fact]

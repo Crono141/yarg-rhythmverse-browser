@@ -5,9 +5,9 @@ using System.Linq;
 using System.Threading;
 using SharpCompress.Archives;
 using SharpCompress.Common;
-using YargRhythmverseBrowser.Rhythmverse;
+using YargSongBrowser.Sources;
 
-namespace YargRhythmverseBrowser.Downloads
+namespace YargSongBrowser.Downloads
 {
     /// <summary>The downloaded file couldn't be installed (a web page instead of a song, a broken archive, ...).</summary>
     public sealed class InstallException : Exception
@@ -24,7 +24,7 @@ namespace YargRhythmverseBrowser.Downloads
 
     /// <summary>
     /// Puts a downloaded file into the songs folder: <c>&lt;root&gt;/&lt;Artist&gt; - &lt;Title&gt; [&lt;charter&gt;]/</c>, with a
-    /// <c>rhythmverse.json</c>. CONs and .sng files are stored as they are (YARG reads them); zip, 7z and rar archives
+    /// <c>song-browser.json</c>. CONs and .sng files are stored as they are (YARG reads them); zip, 7z and rar archives
     /// are unpacked. Everything is built in a staging folder first and moved into place at the end, so a failed or
     /// cancelled install never leaves half a song in the library. Re-installing (an update) replaces the old folder.
     /// </summary>
@@ -34,7 +34,7 @@ namespace YargRhythmverseBrowser.Downloads
         /// Work folder inside the songs folder, on the same drive so the final move is instant. It's removed after each
         /// install; a YARG scan that happens to run meanwhile could see a half-built song there, which a rescan clears.
         /// </summary>
-        public const string StagingFolderName = ".rhythmverse-staging";
+        public const string StagingFolderName = ".song-browser-staging";
 
         private static readonly HashSet<string> JunkNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
             { ".DS_Store", "Thumbs.db", "desktop.ini" };
@@ -52,7 +52,7 @@ namespace YargRhythmverseBrowser.Downloads
             switch (kind)
             {
                 case PayloadKind.Html:
-                    throw new InstallException("Rhythmverse sent a web page instead of the song file.");
+                    throw new InstallException("The download is a web page, not the song file.");
                 case PayloadKind.Unknown:
                     throw new InstallException("The download isn't a song file this plugin knows (not a CON, .sng, zip, 7z or rar).");
             }
@@ -113,10 +113,10 @@ namespace YargRhythmverseBrowser.Downloads
             string target = Path.Combine(_root, SongFolderName.For(song));
             if (!Directory.Exists(target)) return target;
             var existing = InstallRecord.Read(target);
-            return existing == null || existing.FileId == song.FileId ? target : Path.Combine(_root, SongFolderName.WithId(song));
+            return existing == null || existing.Key == song.Key ? target : Path.Combine(_root, SongFolderName.WithId(song));
         }
 
-        /// <summary>A CON keeps the name it had on Rhythmverse; a .sng gets its extension.</summary>
+        /// <summary>A CON keeps the name it had at its source; a .sng gets its extension.</summary>
         private static string StoredFileName(SongFile song, PayloadKind kind)
         {
             string name = SongFolderName.Clean(Path.GetFileName(song.FileName));

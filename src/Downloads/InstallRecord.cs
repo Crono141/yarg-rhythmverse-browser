@@ -1,18 +1,20 @@
 using System;
 using System.IO;
 using Newtonsoft.Json;
-using YargRhythmverseBrowser.Rhythmverse;
+using YargSongBrowser.Sources;
 
-namespace YargRhythmverseBrowser.Downloads
+namespace YargSongBrowser.Downloads
 {
     /// <summary>
-    /// <c>rhythmverse.json</c>, written next to every installed song: what was downloaded and when, for "In library"
-    /// badges, skipping duplicates, update detection (file_updated), and crediting the charter.
+    /// <c>song-browser.json</c>, written next to every installed song: where it came from, what was downloaded and when,
+    /// for "In library" badges, skipping duplicates, update detection (file_updated), and crediting the charter.
     /// </summary>
     public sealed class InstallRecord
     {
-        public const string FileName = "rhythmverse.json";
+        public const string FileName = "song-browser.json";
 
+        /// <summary>The <see cref="ISongSource.Id"/> it was downloaded from, e.g. "rhythmverse".</summary>
+        [JsonProperty("source")] public string Source = "";
         [JsonProperty("file_id")] public string FileId = "";
         [JsonProperty("song_id")] public long? SongId;
         [JsonProperty("artist")] public string Artist = "";
@@ -27,8 +29,11 @@ namespace YargRhythmverseBrowser.Downloads
         [JsonProperty("page")] public string DetailUrl = "";
         [JsonProperty("downloaded_at")] public string DownloadedAt = "";
 
+        public string Key => Source + ":" + FileId;
+
         public static InstallRecord For(SongFile song, PayloadKind payload, DateTime now) => new InstallRecord
         {
+            Source = song.Source,
             FileId = song.FileId,
             SongId = song.SongId,
             Artist = song.Artist,

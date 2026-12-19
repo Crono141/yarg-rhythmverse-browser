@@ -1,9 +1,9 @@
 using System;
 using System.Linq;
 using System.Text;
-using YargRhythmverseBrowser.Rhythmverse;
+using YargSongBrowser.Sources;
 
-namespace YargRhythmverseBrowser.Downloads
+namespace YargSongBrowser.Downloads
 {
     /// <summary>Folder names for installed songs: <c>&lt;Artist&gt; - &lt;Title&gt; [&lt;charter&gt;]</c>, safe on Windows and Linux.</summary>
     public static class SongFolderName
@@ -17,7 +17,7 @@ namespace YargRhythmverseBrowser.Downloads
         {
             string artist = Clean(song.Artist), title = Clean(song.Title), charter = Clean(song.Charter);
             string name = artist.Length > 0 && title.Length > 0 ? $"{artist} - {title}" : artist + title;
-            if (name.Length == 0) name = "Rhythmverse " + Clean(song.FileId);
+            if (name.Length == 0) name = "Song " + Clean(song.FileId);
             if (charter.Length > 0) name += $" [{charter}]";
             if (name.Length > MaxLength) name = name.Substring(0, MaxLength).TrimEnd(' ', '.');
             return name;

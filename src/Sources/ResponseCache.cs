@@ -3,10 +3,10 @@ using System.IO;
 using System.Security.Cryptography;
 using System.Text;
 
-namespace YargRhythmverseBrowser.Rhythmverse
+namespace YargSongBrowser.Sources
 {
     /// <summary>
-    /// Saved Rhythmverse responses and album art on disk, so going back to a page, or a cover seen before, costs no
+    /// Saved source responses and album art on disk, so going back to a page, or a cover seen before, costs no
     /// request. Each entry is a file named by a hash of its key; its age is the file's last-write time. Safe to use
     /// from several threads: a write goes to a temporary file first and then replaces the entry.
     /// </summary>

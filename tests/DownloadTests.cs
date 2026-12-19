@@ -7,10 +7,11 @@ using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
 using Xunit;
-using YargRhythmverseBrowser.Downloads;
-using YargRhythmverseBrowser.Rhythmverse;
+using YargSongBrowser.Downloads;
+using YargSongBrowser.Sources;
+using YargSongBrowser.Sources.Rhythmverse;
 
-namespace YargRhythmverseBrowser.Tests
+namespace YargSongBrowser.Tests
 {
     public class DownloadTests
     {
@@ -22,7 +23,7 @@ namespace YargRhythmverseBrowser.Tests
         }
 
         internal static SongFile Song(string id = "abc123", string artist = "Iron Maiden", string title = "Aces High", string charter = "someone") =>
-            new SongFile { FileId = id, Artist = artist, Title = title, Charter = charter, GameFormat = "ch",
+            new SongFile { Source = "test", FileId = id, Artist = artist, Title = title, Charter = charter, GameFormat = "ch",
                            GameFileHash = "hash-" + id, FileUpdated = "2026-01-01 00:00:00", SongId = 42 };
 
         /// <summary>A zip with every file inside one wrapper folder, as many charts come.</summary>
@@ -76,7 +77,7 @@ namespace YargRhythmverseBrowser.Tests
         {
             Assert.Equal("Iron Maiden - Aces High [someone]", SongFolderName.For(Song()));
             Assert.Equal("AC DC - T.N.T [x y]", SongFolderName.For(Song(artist: "AC/DC", title: "T.N.T.", charter: "x:y")));
-            Assert.Equal("Rhythmverse abc123", SongFolderName.For(Song(artist: "", title: "", charter: "")));
+            Assert.Equal("Song abc123", SongFolderName.For(Song(artist: "", title: "", charter: "")));
             Assert.Equal("Solo [c]", SongFolderName.For(Song(artist: "Solo", title: "", charter: "c")));
             Assert.True(SongFolderName.For(Song(title: new string('a', 300))).Length <= 120);
             Assert.Equal("Iron Maiden - Aces High [someone] (abc123)", SongFolderName.WithId(Song()));
@@ -159,7 +160,7 @@ namespace YargRhythmverseBrowser.Tests
             string root = NewFolder();
             var zip = ZipBytes("", ("song.ini", "a"), ("__MACOSX/._song.ini", "junk"), (".DS_Store", "junk"), ("Thumbs.db", "junk"));
             var result = new Installer(root).Install(WriteTemp(zip), Song());
-            Assert.Equal(new[] { "rhythmverse.json", "song.ini" },
+            Assert.Equal(new[] { "song-browser.json", "song.ini" },
                 Directory.GetFileSystemEntries(result.Folder).Select(Path.GetFileName).OrderBy(n => n, StringComparer.Ordinal));
         }
 

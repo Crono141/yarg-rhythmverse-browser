@@ -13,7 +13,7 @@
     <TargetFramework>net8.0</TargetFramework>
     <Nullable>disable</Nullable>
     <ImplicitUsings>disable</ImplicitUsings>
-    <RootNamespace>YargRhythmverseBrowser</RootNamespace>
+    <RootNamespace>YargSongBrowser</RootNamespace>
   </PropertyGroup>
 
   <ItemGroup>

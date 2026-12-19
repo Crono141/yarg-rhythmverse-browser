@@ -7,11 +7,11 @@
     <TargetFramework>net8.0</TargetFramework>
     <Nullable>disable</Nullable>
     <IsPackable>false</IsPackable>
-    <RootNamespace>YargRhythmverseBrowser.Tests</RootNamespace>
+    <RootNamespace>YargSongBrowser.Tests</RootNamespace>
   </PropertyGroup>
 
   <ItemGroup>
-    <Compile Include="..\src\Rhythmverse\*.cs" Link="src\Rhythmverse\%(Filename)%(Extension)" />
+    <Compile Include="..\src\Sources\**\*.cs" Link="src\Sources\%(RecursiveDir)%(Filename)%(Extension)" />
     <Compile Include="..\src\Downloads\*.cs" Link="src\Downloads\%(Filename)%(Extension)" />
     <None Include="fixtures\**" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>

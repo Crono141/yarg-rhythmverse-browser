@@ -8,7 +8,7 @@ using YARG.Helpers;
 using YARG.Settings;
 using YARG.Song;
 
-namespace YargRhythmverseBrowser.Game
+namespace YargSongBrowser.Game
 {
     /// <summary>
     /// Reads YARG's public state for the startup log. Every method that names a YARG type is kept out of line, so

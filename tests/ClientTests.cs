@@ -7,9 +7,10 @@ using System.Net.Http;
 using System.Threading;
 using System.Threading.Tasks;
 using Xunit;
-using YargRhythmverseBrowser.Rhythmverse;
+using YargSongBrowser.Sources;
+using YargSongBrowser.Sources.Rhythmverse;
 
-namespace YargRhythmverseBrowser.Tests
+namespace YargSongBrowser.Tests
 {
     public class ClientTests
     {
@@ -53,13 +54,13 @@ namespace YargRhythmverseBrowser.Tests
         [Fact]
         public void The_form_has_sort_paging_text_and_filters()
         {
-            var query = new SearchQuery { Text = "Iron Maiden", Page = 0, Records = 500, SortBy = SortBy.Downloads, Descending = false }
+            var query = new SearchQuery { Text = "Iron Maiden", Page = 0, Records = 500, Sort = SongSort.MostDownloaded }
                 .Filter("instrument", "drums")
                 .Filter("genre", "metal", "rock");
             var form = RhythmverseClient.BuildForm(query).Select(p => p.Key + "=" + p.Value).ToList();
             Assert.Equal(new[]
             {
-                "sort[0][sort_by]=downloads", "sort[0][sort_order]=ASC", "data_type=full", "page=1", "records=100",
+                "sort[0][sort_by]=downloads", "sort[0][sort_order]=DESC", "data_type=full", "page=1", "records=100",
                 "text=Iron Maiden", "genre[]=metal", "genre[]=rock", "instrument=drums",
             }, form);
         }
@@ -100,8 +101,8 @@ namespace YargRhythmverseBrowser.Tests
         {
             var handler = new FakeHandler { Response = ParserTests.Fixture("error.synthetic.json") };
             using var client = new RhythmverseClient(handler, new ResponseCache(NewCacheFolder()));
-            await Assert.ThrowsAsync<RhythmverseException>(() => client.SearchAsync(new SearchQuery()));
-            await Assert.ThrowsAsync<RhythmverseException>(() => client.SearchAsync(new SearchQuery()));
+            await Assert.ThrowsAsync<SourceException>(() => client.SearchAsync(new SearchQuery()));
+            await Assert.ThrowsAsync<SourceException>(() => client.SearchAsync(new SearchQuery()));
             Assert.Equal(2, handler.Requests.Count);
         }
 
@@ -110,7 +111,7 @@ namespace YargRhythmverseBrowser.Tests
         {
             var handler = new FakeHandler { Status = HttpStatusCode.ServiceUnavailable };
             using var client = new RhythmverseClient(handler);
-            var e = await Assert.ThrowsAsync<RhythmverseException>(() => client.SearchAsync(new SearchQuery()));
+            var e = await Assert.ThrowsAsync<SourceException>(() => client.SearchAsync(new SearchQuery()));
             Assert.Contains("503", e.Message);
         }
 

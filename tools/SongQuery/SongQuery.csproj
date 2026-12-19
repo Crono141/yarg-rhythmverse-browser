@@ -1,17 +1,17 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
-  <!-- Runs Rhythmverse queries from a terminal with the plugin's own client, outside YARG. See README.md "Phase 1". -->
+  <!-- Runs song source queries and downloads from a terminal with the plugin's own code, outside YARG. -->
 
   <PropertyGroup>
     <OutputType>Exe</OutputType>
     <TargetFramework>net8.0</TargetFramework>
     <Nullable>disable</Nullable>
     <ImplicitUsings>disable</ImplicitUsings>
-    <RootNamespace>YargRhythmverseBrowser.Tools</RootNamespace>
+    <RootNamespace>YargSongBrowser.Tools</RootNamespace>
   </PropertyGroup>
 
   <ItemGroup>
-    <Compile Include="..\..\src\Rhythmverse\*.cs" Link="src\Rhythmverse\%(Filename)%(Extension)" />
+    <Compile Include="..\..\src\Sources\**\*.cs" Link="src\Sources\%(RecursiveDir)%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Downloads\*.cs" Link="src\Downloads\%(Filename)%(Extension)" />
   </ItemGroup>
 

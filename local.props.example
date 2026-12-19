@@ -8,7 +8,7 @@
     <YargManagedDir>/home/you/.local/share/YARC/YARG Installs/your-install-id/installation/YARG_Data/Managed</YargManagedDir>
 
     <!-- Optional: the YARG install folder (the one holding YARG.x86_64 or YARG.exe). When set, every build copies the
-         plugin into $(YargInstallDir)/BepInEx/plugins/YargRhythmverseBrowser/. BepInEx must already be installed
+         plugin into $(YargInstallDir)/BepInEx/plugins/YargSongBrowser/. BepInEx must already be installed
          there (see docs/INSTALL.md). Leave empty to only build. -->
     <YargInstallDir></YargInstallDir>
 

@@ -2,9 +2,9 @@ using System;
 using System.Linq;
 using BepInEx;
 using UnityEngine;
-using YargRhythmverseBrowser.Game;
+using YargSongBrowser.Game;
 
-namespace YargRhythmverseBrowser
+namespace YargSongBrowser
 {
     /// <summary>
     /// Entry point. Phase 0 only proves the plugin loads into YARG and can read it: it logs YARG's version, checks

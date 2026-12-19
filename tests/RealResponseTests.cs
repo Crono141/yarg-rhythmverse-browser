@@ -1,9 +1,10 @@
 using System.Linq;
 using System.Text.RegularExpressions;
 using Xunit;
-using YargRhythmverseBrowser.Rhythmverse;
+using YargSongBrowser.Sources;
+using YargSongBrowser.Sources.Rhythmverse;
 
-namespace YargRhythmverseBrowser.Tests
+namespace YargSongBrowser.Tests
 {
     /// <summary>
     /// Real responses from rhythmverse.co, saved with tools/RvQuery on 2026-12-19. If the site changes its API, these
@@ -41,6 +42,8 @@ namespace YargRhythmverseBrowser.Tests
             Assert.Equal("NoobSalad", song.Charter);         // charter is null; the author object's name
             Assert.Equal("noobsalad", song.Uploader);
             Assert.Equal("rb3xbox", song.GameFormat);
+            Assert.True(song.IsCon);
+            Assert.Equal("rhythmverse:cab2fe2ee02f494a808a3ed04c5cfaf6", song.Key);
             Assert.Equal(42606592, song.SizeBytes);
             Assert.Equal(5, song.Difficulty("drums"));
             Assert.Equal(-1, song.Difficulty("proguitar"));
@@ -53,6 +56,13 @@ namespace YargRhythmverseBrowser.Tests
             Assert.Equal("2026-08-07 08:13:14", song.FileUpdated);
             Assert.StartsWith("https://rhythmverse.co/assets/album_art/", song.AlbumArtUrl);
             Assert.False(song.IsExternal);
+        }
+
+        [Fact]
+        public void Clone_hero_files_are_not_cons()
+        {
+            var songs = IronMaidenDrums().Songs;
+            Assert.All(songs.Where(s => s.GameFormat == "ch"), s => Assert.False(s.IsCon));
         }
 
         [Fact]

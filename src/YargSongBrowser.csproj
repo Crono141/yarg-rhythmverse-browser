@@ -9,14 +9,14 @@
 
   <PropertyGroup>
     <TargetFramework>netstandard2.1</TargetFramework>
-    <AssemblyName>YargRhythmverseBrowser</AssemblyName>
-    <RootNamespace>YargRhythmverseBrowser</RootNamespace>
+    <AssemblyName>YargSongBrowser</AssemblyName>
+    <RootNamespace>YargSongBrowser</RootNamespace>
     <LangVersion>10.0</LangVersion>
     <Nullable>disable</Nullable>
     <Version>0.0.1</Version>
 
-    <PluginGuid>dev.yargrhythmversebrowser</PluginGuid>
-    <PluginName>YARG Rhythmverse Browser</PluginName>
+    <PluginGuid>dev.yargsongbrowser</PluginGuid>
+    <PluginName>YARG Song Browser</PluginName>
 
     <RestoreAdditionalProjectSources Condition="'$(BepInExCoreDir)' == ''">https://nuget.bepinex.dev/v3/index.json</RestoreAdditionalProjectSources>
     <GenerateDocumentationFile>false</GenerateDocumentationFile>
@@ -40,7 +40,7 @@
     <PackageReference Include="SharpCompress" Version="0.50.12" />
   </ItemGroup>
   <ItemGroup>
-    <ShippedDlls Include="YargRhythmverseBrowser.dll;SharpCompress.dll;Microsoft.Bcl.AsyncInterfaces.dll;System.Text.Encoding.CodePages.dll" />
+    <ShippedDlls Include="YargSongBrowser.dll;SharpCompress.dll;Microsoft.Bcl.AsyncInterfaces.dll;System.Text.Encoding.CodePages.dll" />
   </ItemGroup>
   <ItemGroup Condition="'$(BepInExCoreDir)' != ''">
     <Reference Include="BepInEx" HintPath="$(BepInExCoreDir)/BepInEx.dll" Private="false" />
@@ -73,7 +73,7 @@
     <Reference Include="UnityEngine" HintPath="$(YargManagedDir)/UnityEngine.dll" Private="false" />
     <Reference Include="UnityEngine.CoreModule" HintPath="$(YargManagedDir)/UnityEngine.CoreModule.dll" Private="false" />
     <Reference Include="UniTask" HintPath="$(YargManagedDir)/UniTask.dll" Private="false" />
-    <!-- The Rhythmverse client parses JSON with the Newtonsoft.Json that YARG ships. -->
+    <!-- The song sources parse JSON with the Newtonsoft.Json that YARG ships. -->
     <Reference Include="Newtonsoft.Json" HintPath="$(YargManagedDir)/Newtonsoft.Json.dll" Private="false" />
   </ItemGroup>
 
@@ -83,8 +83,8 @@
     <ItemGroup>
       <PluginFiles Include="@(ShippedDlls->'$(TargetDir)%(Identity)')" />
     </ItemGroup>
-    <Copy SourceFiles="@(PluginFiles)" DestinationFolder="$(YargInstallDir)/BepInEx/plugins/YargRhythmverseBrowser" />
-    <Message Importance="high" Text="Deployed $(TargetFileName) to $(YargInstallDir)/BepInEx/plugins/YargRhythmverseBrowser" />
+    <Copy SourceFiles="@(PluginFiles)" DestinationFolder="$(YargInstallDir)/BepInEx/plugins/YargSongBrowser" />
+    <Message Importance="high" Text="Deployed $(TargetFileName) to $(YargInstallDir)/BepInEx/plugins/YargSongBrowser" />
   </Target>
 
 </Project>

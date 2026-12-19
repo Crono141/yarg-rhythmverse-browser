@@ -1,0 +1,125 @@
+using System;
+using System.Collections.Generic;
+
+namespace YargSongBrowser.Sources
+{
+    /// <summary>
+    /// One downloadable chart file from a song source (a song can have several, one per charter or format). Each
+    /// source fills in what it knows; missing values are empty strings or null, so nothing here is guaranteed.
+    /// </summary>
+    public sealed class SongFile
+    {
+        /// <summary>Which source it came from: an <see cref="ISongSource.Id"/>, e.g. "rhythmverse".</summary>
+        public string Source = "";
+
+        /// <summary>The file's id at its source. Every SongFile has one.</summary>
+        public string FileId = "";
+
+        /// <summary>Unique across sources: "source:fileid".</summary>
+        public string Key => Source + ":" + FileId;
+        public long? SongId;
+
+        public string Title = "", Artist = "", Album = "", Genre = "", Subgenre = "";
+        public long? Year;
+        public long? SongLengthSeconds;
+        /// <summary>Absolute URL, or empty.</summary>
+        public string AlbumArtUrl = "";
+
+        /// <summary>Who charted it: the file's <c>charter</c>, else its <c>author</c>.</summary>
+        public string Charter = "";
+        /// <summary>The source's format code, e.g. on Rhythmverse <c>rb3xbox</c> (a Rock Band CON) or <c>ch</c> (Clone Hero).</summary>
+        public string GameFormat = "";
+
+        /// <summary>
+        /// A Rock Band CON, the only kind of file that can carry encrypted audio (which YARG can't play). Used to rank
+        /// other formats first. Null when the source doesn't say.
+        /// </summary>
+        public bool? IsCon;
+        public string GameSource = "";
+        public long? SizeBytes;
+        public long? Downloads;
+        public string Uploader = "";
+        /// <summary>When this version was uploaded, as the source writes it (e.g. <c>2026-12-01 18:22:05</c>).</summary>
+        public string Uploaded = "";
+        /// <summary>When the file was last changed, for update detection (Phase 5).</summary>
+        public string FileUpdated = "";
+        public string FileName = "";
+
+        /// <summary>The source's hashes of the downloaded file, for "already installed" checks.</summary>
+        public string GameFileHash = "", GameplayFileHash = "";
+
+        /// <summary>The song's page at its source, to credit and link the charter.</summary>
+        public string DetailUrl = "";
+        /// <summary>The source's download page for this file, if it has one.</summary>
+        public string DownloadPageUrl = "";
+        /// <summary>A direct download URL, absolute, or empty.</summary>
+        public string DownloadUrl = "";
+        /// <summary>Set when the file is hosted somewhere else (e.g. Google Drive) than its source.</summary>
+        public string ExternalUrl = "";
+
+        /// <summary>
+        /// Per-instrument difficulty of this chart file, keyed by instrument (guitar, bass, drums, vocals, keys and
+        /// others, in the source's own names). -1 means not charted; higher is harder.
+        /// </summary>
+        public Dictionary<string, int> Difficulties = new Dictionary<string, int>(StringComparer.Ordinal);
+
+        public bool IsExternal => ExternalUrl.Length > 0;
+
+        public int? Difficulty(string instrument) =>
+            Difficulties.TryGetValue(instrument, out int value) ? value : (int?) null;
+
+        public override string ToString() => $"{Artist} - {Title} [{Charter}] ({Source} {GameFormat}, {FileId})";
+    }
+
+    /// <summary>One page of results.</summary>
+    public sealed class SongPage
+    {
+        public List<SongFile> Songs = new List<SongFile>();
+        /// <summary>All YARG-compatible files at the source.</summary>
+        public long TotalAvailable;
+        /// <summary>How many match the search and filters.</summary>
+        public long TotalFiltered;
+        public long Returned;
+        public int Page;
+        public int Records;
+
+        /// <summary>Whether a next page exists (for loading more as the selection nears the end of the list).</summary>
+        public bool HasMore => (long) Page * Records < TotalFiltered;
+    }
+
+    /// <summary>How results are ordered. Each source maps these to its own; not every source supports all of them.</summary>
+    public enum SongSort
+    {
+        Newest,
+        MostDownloaded,
+    }
+
+    /// <summary>A browse or search request. Only ever sent because the player asked for it.</summary>
+    public sealed class SearchQuery
+    {
+        /// <summary>Free text; empty browses. A source may need a minimum length to search (Rhythmverse: 3).</summary>
+        public string Text = "";
+        public int Page = 1;
+        /// <summary>Results per page; each source clamps it to what it allows (Rhythmverse: 1 to 100).</summary>
+        public int Records = 25;
+        public SongSort Sort = SongSort.Newest;
+
+        /// <summary>
+        /// Filters in the source's own codes, e.g. on Rhythmverse <c>instrument → [drums]</c>, <c>genre → [metal]</c>.
+        /// Each source documents which keys it accepts.
+        /// </summary>
+        public Dictionary<string, List<string>> Filters = new Dictionary<string, List<string>>(StringComparer.Ordinal);
+
+        public SearchQuery Filter(string key, params string[] values)
+        {
+            Filters[key] = new List<string>(values);
+            return this;
+        }
+    }
+
+    /// <summary>A song source couldn't answer: unreachable, an error status, a web page instead of data, or broken data.</summary>
+    public sealed class SourceException : Exception
+    {
+        public SourceException(string message, Exception inner = null) : base(message, inner) { }
+    }
+}

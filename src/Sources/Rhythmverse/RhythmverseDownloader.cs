@@ -4,37 +4,24 @@ using System.Net.Http;
 using System.Text.RegularExpressions;
 using System.Threading;
 using System.Threading.Tasks;
-using YargRhythmverseBrowser.Rhythmverse;
+using YargSongBrowser.Sources;
 
-namespace YargRhythmverseBrowser.Downloads
+namespace YargSongBrowser.Sources.Rhythmverse
 {
-    public interface IDownloader
-    {
-        /// <summary>Downloads the file to <paramref name="destination"/>, reporting (bytes so far, total or null).</summary>
-        Task DownloadAsync(SongFile song, string destination, IProgress<(long Bytes, long? Total)> progress, CancellationToken cancel);
-    }
-
-    /// <summary>The file isn't hosted on Rhythmverse (e.g. Google Drive): it has to be opened in a browser for now.</summary>
-    public sealed class ExternalFileException : Exception
-    {
-        public readonly string Url;
-        public ExternalFileException(string url) : base("This song is hosted outside Rhythmverse: " + url) { Url = url; }
-    }
-
     /// <summary>
-    /// Fetches files from Rhythmverse. The API's <c>download_url</c> answers with the file itself (checked 2026-12-19:
+    /// Fetches files from Rhythmverse (the website). The API's <c>download_url</c> answers with the file itself (checked 2026-12-19:
     /// 200, application/octet-stream, the advertised size). If that's missing or answers with a web page, it falls back
     /// to the download page, which carries the real link in a <c>window.location = "..."</c> script (YARGLE's method),
     /// and waits out that page's short countdown. The server ignores Range requests, so a broken download restarts.
     /// </summary>
-    public sealed class Downloader : IDownloader, IDisposable
+    public sealed class RhythmverseDownloader : IDownloader, IDisposable
     {
         private static readonly Regex LocationScript =
             new Regex(@"window\.location\s*=\s*[""']([^""']*(?:download_file|\.zip)[^""']*)[""']", RegexOptions.Compiled);
 
         private readonly HttpClient _http;
 
-        public Downloader(HttpMessageHandler handler = null, string userAgent = RhythmverseClient.DefaultUserAgent)
+        public RhythmverseDownloader(HttpMessageHandler handler = null, string userAgent = RhythmverseClient.DefaultUserAgent)
         {
             _http = handler != null ? new HttpClient(handler) : new HttpClient();
             _http.Timeout = Timeout.InfiniteTimeSpan; // big files; cancellation and the stall check below end it instead

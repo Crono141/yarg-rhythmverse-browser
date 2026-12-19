@@ -4,9 +4,9 @@ using System.IO;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
-using YargRhythmverseBrowser.Rhythmverse;
+using YargSongBrowser.Sources;
 
-namespace YargRhythmverseBrowser.Downloads
+namespace YargSongBrowser.Downloads
 {
     public enum DownloadState
     {
@@ -16,7 +16,7 @@ namespace YargRhythmverseBrowser.Downloads
         Installed,
         /// <summary>Already in the songs folder; nothing was downloaded.</summary>
         AlreadyInstalled,
-        /// <summary>Hosted outside Rhythmverse (e.g. Google Drive): see <see cref="DownloadItem.ExternalUrl"/>.</summary>
+        /// <summary>Hosted somewhere other than its source (e.g. Google Drive): see <see cref="DownloadItem.ExternalUrl"/>.</summary>
         External,
         Failed,
         Cancelled,
@@ -47,7 +47,7 @@ namespace YargRhythmverseBrowser.Downloads
     }
 
     /// <summary>
-    /// Downloads and installs the songs the player picks, two at a time (the handoff's limit for Rhythmverse). Each
+    /// Downloads and installs the songs the player picks, two at a time (the handoff's limit, polite to any source). Each
     /// item goes Queued → Downloading → Installing → Installed, or ends AlreadyInstalled, External, Failed or
     /// Cancelled. A network failure is retried twice from the start (the server can't resume a download); a failed or
     /// cancelled item can be retried by hand. <see cref="Changed"/> fires on worker threads: the game must switch to
@@ -102,7 +102,7 @@ namespace YargRhythmverseBrowser.Downloads
         /// <summary>The queued or running item for this file, if any.</summary>
         public DownloadItem Find(SongFile song)
         {
-            lock (_lock) return _items.LastOrDefault(i => i.Song.FileId == song.FileId);
+            lock (_lock) return _items.LastOrDefault(i => i.Song.Key == song.Key);
         }
 
         /// <summary>Adds a song; returns its item. A song already queued or downloading isn't added twice.</summary>
@@ -111,7 +111,7 @@ namespace YargRhythmverseBrowser.Downloads
             DownloadItem item;
             lock (_lock)
             {
-                var existing = _items.LastOrDefault(i => i.Song.FileId == song.FileId);
+                var existing = _items.LastOrDefault(i => i.Song.Key == song.Key);
                 if (existing != null && !existing.IsFinished) return existing;
                 item = new DownloadItem(song);
                 _items.Add(item);
@@ -166,7 +166,7 @@ namespace YargRhythmverseBrowser.Downloads
                 return;
             }
 
-            string file = Path.Combine(_workFolder, SongFolderName.Clean(item.Song.FileId) + ".download");
+            string file = Path.Combine(_workFolder, SongFolderName.Clean(item.Song.Source + "-" + item.Song.FileId) + ".download");
             try
             {
                 await _slots.WaitAsync(cancel).ConfigureAwait(false);

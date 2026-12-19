@@ -3,18 +3,19 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Threading.Tasks;
-using YargRhythmverseBrowser.Downloads;
-using YargRhythmverseBrowser.Rhythmverse;
+using YargSongBrowser.Downloads;
+using YargSongBrowser.Sources;
+using YargSongBrowser.Sources.Rhythmverse;
 
-namespace YargRhythmverseBrowser.Tools
+namespace YargSongBrowser.Tools
 {
     /// <summary>
-    /// Rhythmverse queries from a terminal, through the plugin's own client:
-    ///   search [text] [--instrument drums] [--genre metal] [--author name] [--filter key=value]...
-    ///          [--sort update_date|downloads|title|artist] [--asc] [--page N] [--records N] [--save file] [--no-cache]
+    /// Song source queries and downloads from a terminal, through the plugin's own code (sources, queue, installer):
+    ///   search [text] [--source rhythmverse] [--instrument drums] [--genre metal] [--author name] [--filter key=value]...
+    ///          [--sort newest|downloads] [--page N] [--records N] [--save file] [--no-cache]
     ///   download [text] [search options] --pick N | --id FILE_ID  [--to folder]
-    ///   dictionary [--save file]
-    ///   filters [--save file]
+    ///   dictionary [--save file]   (Rhythmverse's filter labels)
+    ///   filters [--save file]      (Rhythmverse's filter list)
     /// --save writes the raw response, to add as a test fixture (it skips the cache so the file is a real answer).
     /// </summary>
     internal static class Program
@@ -32,46 +33,54 @@ namespace YargRhythmverseBrowser.Tools
             bool noCache = options.ContainsKey("no-cache") || save != null;
 
             var cache = noCache ? null : new ResponseCache(Path.Combine(
-                Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "YargRhythmverseBrowser", "cache"));
-            using var client = new RhythmverseClient(cache: cache);
+                Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "YargSongBrowser", "cache"));
+            using var rhythmverse = new RhythmverseSource(cache);
+            var sources = new SourceRegistry(rhythmverse);
+            string sourceId = options.TryGetValue("source", out var src) ? src.Last() : RhythmverseSource.SourceId;
+            var source = sources.Get(sourceId);
+            if (source == null)
+            {
+                Console.Error.WriteLine($"Unknown source \"{sourceId}\". Known: {string.Join(", ", sources.All.Select(x => x.Id))}");
+                return 2;
+            }
 
             try
             {
                 switch (args[0])
                 {
                     case "search":
-                        await Search(client, options, string.Join(" ", words));
+                        await PrintSearch(source, BuildQuery(options, string.Join(" ", words)));
                         break;
                     case "download":
-                        return await Download(client, options, string.Join(" ", words));
+                        return await Download(source, sources, options, string.Join(" ", words));
                     case "dictionary":
-                        Console.WriteLine((await client.GetDictionaryAsync()).Raw.ToString());
+                        Console.WriteLine((await rhythmverse.Client.GetDictionaryAsync()).Raw.ToString());
                         break;
                     case "filters":
-                        Console.WriteLine((await client.GetFiltersAsync()).ToString());
+                        Console.WriteLine((await rhythmverse.Client.GetFiltersAsync()).ToString());
                         break;
                     default:
                         PrintUsage();
                         return 2;
                 }
             }
-            catch (RhythmverseException e)
+            catch (SourceException e)
             {
                 Console.Error.WriteLine(e.Message);
-                if (save != null && client.LastResponse != null) Save(save, client.LastResponse);
+                if (save != null && rhythmverse.Client.LastResponse != null) Save(save, rhythmverse.Client.LastResponse);
                 return 1;
             }
 
-            if (save != null && client.LastResponse != null) Save(save, client.LastResponse);
+            if (save != null && rhythmverse.Client.LastResponse != null) Save(save, rhythmverse.Client.LastResponse);
             return 0;
         }
 
         /// <summary>Searches like "search", picks one result, then downloads and installs it with the plugin's own queue.</summary>
-        private static async Task<int> Download(RhythmverseClient client, Dictionary<string, List<string>> options, string text)
+        private static async Task<int> Download(ISongSource source, SourceRegistry sources, Dictionary<string, List<string>> options, string text)
         {
-            var page = await client.SearchAsync(BuildQuery(options, text));
+            var page = await source.SearchAsync(BuildQuery(options, text));
             SongFile song = null;
-            if (options.TryGetValue("id", out var ids)) song = page.Songs.FirstOrDefault(s => s.FileId == ids.Last());
+            if (options.TryGetValue("id", out var ids)) song = page.Songs.FirstOrDefault(x => x.FileId == ids.Last());
             else if (Int(options, "pick", 0) is int pick && pick >= 1 && pick <= page.Songs.Count) song = page.Songs[pick - 1];
             if (song == null)
             {
@@ -80,14 +89,13 @@ namespace YargRhythmverseBrowser.Tools
             }
 
             string root = options.TryGetValue("to", out var to) ? to.Last()
-                : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "YARG Songs", "Rhythmverse");
+                : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "YARG Songs", "Downloads");
             Directory.CreateDirectory(root);
-            Console.WriteLine($"{song.Artist} - {song.Title} [{song.Charter}] ({song.GameFormat}, {Size(song.SizeBytes)}) -> {root}");
+            Console.WriteLine($"{song.Artist} - {song.Title} [{song.Charter}] ({source.Name} {song.GameFormat}, {Size(song.SizeBytes)}) -> {root}");
 
-            using var downloader = new Downloader();
             // Downloads in progress go outside the songs folder, so YARG never scans a partial one.
-            string work = Path.Combine(Path.GetTempPath(), "YargRhythmverseBrowser-downloads");
-            using var queue = new DownloadQueue(downloader, new Installer(root), new InstalledIndex(root), work);
+            string work = Path.Combine(Path.GetTempPath(), "YargSongBrowser-downloads");
+            using var queue = new DownloadQueue(sources, new Installer(root), new InstalledIndex(root), work);
             var done = new TaskCompletionSource<DownloadItem>();
             DownloadState last = DownloadState.Queued;
             int lastPercent = -1;
@@ -112,20 +120,12 @@ namespace YargRhythmverseBrowser.Tools
                         Console.WriteLine($"    {Path.GetRelativePath(result.Folder, file)}  {Size(new FileInfo(file).Length)}");
                     return 0;
                 case DownloadState.External:
-                    Console.WriteLine($"Hosted outside Rhythmverse; open it in a browser: {result.ExternalUrl}");
+                    Console.WriteLine($"Hosted somewhere else; open it in a browser: {result.ExternalUrl}");
                     return 1;
                 default:
                     Console.Error.WriteLine($"{result.State}: {result.Error}");
                     return 1;
             }
-        }
-
-        private static string Size(long? bytes) => bytes is long b ? $"{b / 1048576.0:0.0} MB" : "?";
-
-        private static async Task Search(RhythmverseClient client, Dictionary<string, List<string>> options, string text)
-        {
-            var query = BuildQuery(options, text);
-            await PrintSearch(client, query);
         }
 
         private static SearchQuery BuildQuery(Dictionary<string, List<string>> options, string text)
@@ -135,8 +135,7 @@ namespace YargRhythmverseBrowser.Tools
                 Text = text,
                 Page = Int(options, "page", 1),
                 Records = Int(options, "records", 25),
-                SortBy = options.TryGetValue("sort", out var sort) ? sort.Last() : SortBy.Updated,
-                Descending = !options.ContainsKey("asc"),
+                Sort = options.TryGetValue("sort", out var sort) && sort.Last() == "downloads" ? SongSort.MostDownloaded : SongSort.Newest,
             };
             foreach (var key in new[] { "instrument", "genre", "author" })
                 if (options.TryGetValue(key, out var values)) query.Filter(key, values.ToArray());
@@ -148,12 +147,12 @@ namespace YargRhythmverseBrowser.Tools
             return query;
         }
 
-        private static async Task PrintSearch(RhythmverseClient client, SearchQuery query)
+        private static async Task PrintSearch(ISongSource source, SearchQuery query)
         {
-            var page = await client.SearchAsync(query);
-            string mode = RhythmverseClient.IsSearch(query) ? $"search \"{query.Text.Trim()}\"" : "browse";
+            var page = await source.SearchAsync(query);
+            string mode = (query.Text ?? "").Trim().Length > 0 ? $"search \"{query.Text.Trim()}\"" : "browse";
             string filters = query.Filters.Count == 0 ? "" : " with " + string.Join(", ", query.Filters.Select(f => $"{f.Key}={string.Join("|", f.Value)}"));
-            Console.WriteLine($"{mode}{filters}: {page.TotalFiltered} of {page.TotalAvailable} files match; page {page.Page}, {page.Songs.Count} shown.");
+            Console.WriteLine($"{source.Name} {mode}{filters}: {page.TotalFiltered} of {page.TotalAvailable} files match; page {page.Page}, {page.Songs.Count} shown.");
             Console.WriteLine();
             Console.WriteLine($"{"#",3} {"Artist - Title",-48} {"Charter",-20} {"Format",-7} {"Size",7}  G  B  D  V  K  {"Downloads",9}");
             int row = 0;
@@ -174,6 +173,8 @@ namespace YargRhythmverseBrowser.Tools
 
         private static string Fit(string s, int width) => s.Length <= width ? s : s.Substring(0, width - 1) + "…";
 
+        private static string Size(long? bytes) => bytes is long b ? $"{b / 1048576.0:0.0} MB" : "?";
+
         private static int Int(Dictionary<string, List<string>> options, string key, int fallback) =>
             options.TryGetValue(key, out var v) && int.TryParse(v.Last(), out int n) ? n : fallback;
 
@@ -183,10 +184,10 @@ namespace YargRhythmverseBrowser.Tools
             Console.Error.WriteLine($"Saved the raw response to {path}");
         }
 
-        /// <summary>--name value pairs (repeatable) and bare words. Flags without a value: --asc, --no-cache.</summary>
+        /// <summary>--name value pairs (repeatable) and bare words. Flags without a value: --no-cache.</summary>
         private static Dictionary<string, List<string>> Parse(List<string> args, out List<string> words)
         {
-            var flags = new HashSet<string> { "asc", "no-cache" };
+            var flags = new HashSet<string> { "no-cache" };
             var options = new Dictionary<string, List<string>>();
             words = new List<string>();
             for (int i = 0; i < args.Count; i++)
@@ -201,14 +202,14 @@ namespace YargRhythmverseBrowser.Tools
 
         private static void PrintUsage()
         {
-            Console.WriteLine("RvQuery: Rhythmverse queries with the browser plugin's client.");
-            Console.WriteLine("  search [text] [--instrument drums] [--genre metal] [--author name] [--filter key=value]");
-            Console.WriteLine("         [--sort update_date|downloads|title|artist] [--asc] [--page N] [--records N]");
+            Console.WriteLine("SongQuery: song source queries and downloads with the Song Browser plugin's own code.");
+            Console.WriteLine("  search [text] [--source rhythmverse] [--instrument drums] [--genre metal] [--author name]");
+            Console.WriteLine("         [--filter key=value] [--sort newest|downloads] [--page N] [--records N]");
             Console.WriteLine("         [--save file.json] [--no-cache]");
             Console.WriteLine("  download [text] [search options] --pick N | --id FILE_ID  [--to folder]");
-            Console.WriteLine("         (default folder: ~/YARG Songs/Rhythmverse)");
-            Console.WriteLine("  dictionary [--save file.json]");
-            Console.WriteLine("  filters [--save file.json]");
+            Console.WriteLine("         (default folder: ~/YARG Songs/Downloads)");
+            Console.WriteLine("  dictionary [--save file.json]   Rhythmverse's filter labels");
+            Console.WriteLine("  filters [--save file.json]      Rhythmverse's filter list");
             Console.WriteLine("Example: search \"Iron Maiden\" --instrument drums");
         }
     }

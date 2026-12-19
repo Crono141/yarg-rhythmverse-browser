@@ -3,7 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Reflection;
 
-namespace YargRhythmverseBrowser.Game
+namespace YargSongBrowser.Game
 {
     /// <summary>
     /// Checks <see cref="HookTargets.All"/> against a set of assemblies with plain reflection, never throwing.

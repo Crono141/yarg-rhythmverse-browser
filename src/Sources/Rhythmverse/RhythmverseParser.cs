@@ -6,8 +6,9 @@ using System;
 using System.Globalization;
 using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
+using YargSongBrowser.Sources;
 
-namespace YargRhythmverseBrowser.Rhythmverse
+namespace YargSongBrowser.Sources.Rhythmverse
 {
     /// <summary>
     /// Turns Rhythmverse's JSON into <see cref="SongPage"/>. The API fronts about 190,000 records scraped from many
@@ -19,7 +20,7 @@ namespace YargRhythmverseBrowser.Rhythmverse
     {
         public const string BaseUrl = "https://rhythmverse.co";
 
-        /// <summary>Parses a list or search response. Throws <see cref="RhythmverseException"/> for anything else.</summary>
+        /// <summary>Parses a list or search response. Throws <see cref="SourceException"/> for anything else.</summary>
         public static SongPage ParseSongPage(string json, int page, int records)
         {
             var data = Envelope(json);
@@ -54,9 +55,9 @@ namespace YargRhythmverseBrowser.Rhythmverse
         private static JObject Envelope(string json)
         {
             string trimmed = (json ?? "").TrimStart();
-            if (trimmed.Length == 0) throw new RhythmverseException("Rhythmverse sent an empty response.");
+            if (trimmed.Length == 0) throw new SourceException("Rhythmverse sent an empty response.");
             if (trimmed[0] == '<')
-                throw new RhythmverseException("Rhythmverse sent a web page instead of data (it may be down, or have changed).");
+                throw new SourceException("Rhythmverse sent a web page instead of data (it may be down, or have changed).");
 
             JObject root;
             try
@@ -65,7 +66,7 @@ namespace YargRhythmverseBrowser.Rhythmverse
             }
             catch (JsonException e)
             {
-                throw new RhythmverseException("Rhythmverse sent data this version can't read.", e);
+                throw new SourceException("Rhythmverse sent data this version can't read.", e);
             }
 
             string status = Str(root, "status");
@@ -73,7 +74,7 @@ namespace YargRhythmverseBrowser.Rhythmverse
             {
                 string message = Str(root["error"] as JObject, "message");
                 if (message.Length == 0) message = Str(root, "message");
-                throw new RhythmverseException(message.Length > 0 ? $"Rhythmverse: {message}" : "Rhythmverse returned an error.");
+                throw new SourceException(message.Length > 0 ? $"Rhythmverse: {message}" : "Rhythmverse returned an error.");
             }
 
             return root["data"] as JObject;
@@ -89,8 +90,10 @@ namespace YargRhythmverseBrowser.Rhythmverse
             string fileId = Str(f, "file_id");
             if (fileId.Length == 0) return null;
 
+            string format = Str(f, "gameformat");
             var song = new SongFile
             {
+                Source = RhythmverseSource.SourceId,
                 FileId = fileId,
                 SongId = Long(d, "song_id"),
                 // The song's fields, falling back to the file's own copy (file_title, ...) when the song lacks them.
@@ -103,7 +106,9 @@ namespace YargRhythmverseBrowser.Rhythmverse
                 SongLengthSeconds = Long(d, "song_length") ?? Long(f, "song_length") ?? Long(f, "file_song_length"),
                 AlbumArtUrl = Absolutize(FirstNonEmpty(Str(d, "album_art"), Str(f, "album_art"))),
                 Charter = FirstNonEmpty(Str(f, "charter"), Name(f["author"])),
-                GameFormat = Str(f, "gameformat"),
+                GameFormat = format,
+                // Rock Band formats are CONs (rb3xbox, and the other rb*/tbrb* consoles); Clone Hero (ch) and rv aren't.
+                IsCon = format.Length == 0 ? (bool?) null : format.StartsWith("rb", StringComparison.Ordinal) || format.StartsWith("tbrb", StringComparison.Ordinal),
                 GameSource = Str(f, "gamesource"),
                 SizeBytes = Long(f, "size"),
                 Downloads = Long(f, "downloads") ?? Long(d, "downloads"),

@@ -1,6 +1,6 @@
 using System.Collections.Generic;
 
-namespace YargRhythmverseBrowser.Game
+namespace YargSongBrowser.Game
 {
     internal enum MemberKind { Type, Field, Property, Method }
 
@@ -40,7 +40,7 @@ namespace YargRhythmverseBrowser.Game
         public const string Startup = "Startup";
         /// <summary>Phase 3: making downloaded songs appear in the music library.</summary>
         public const string Library = "Library";
-        /// <summary>Phase 4: the Browse Rhythmverse page and its main-menu entry.</summary>
+        /// <summary>Phase 4: the Song Browser page and its main-menu entry.</summary>
         public const string BrowsePage = "BrowsePage";
         /// <summary>YARG's toasts, for download notifications.</summary>
         public const string Toasts = "Toasts";
