@@ -1,6 +1,6 @@
 # Rhythmverse API, as used
 
-Rhythmverse has no published developer API yet. Its website runs on JSON endpoints that work without signing in, and the plugin uses those, all through `src/Rhythmverse/` (no Unity or YARG references). Everything here was checked live on **2026-12-19** with `tools/RvQuery`; the saved responses are in `tests/fixtures/*.real.json`. It's undocumented and can change without notice: when it does, save new responses next to the old ones and add tests.
+Rhythmverse has no published developer API yet. Its website runs on JSON endpoints that work without signing in, and the plugin's Rhythmverse source uses those, all in `src/Sources/Rhythmverse/` (no Unity or YARG references). Everything here was checked live on **2026-12-19** with `tools/SongQuery`; the saved responses are in `tests/fixtures/*.real.json`. It's undocumented and can change without notice: when it does, save new responses next to the old ones and add tests.
 
 Rhythmverse's about page promises a documented, token-based API. The client is built to be swapped for it.
 
@@ -88,15 +88,15 @@ In the "Iron Maiden" + drums sample, **5 of 10 files were on Google Drive** (4 f
 ## Trying it
 
 ```bash
-dotnet run --project tools/RvQuery -- search "Iron Maiden" --instrument drums
+dotnet run --project tools/SongQuery -- search "Iron Maiden" --instrument drums
 ```
 
 ```bash
-dotnet run --project tools/RvQuery -- search --sort downloads --records 10
+dotnet run --project tools/SongQuery -- search --sort downloads --records 10
 ```
 
 ```bash
-dotnet run --project tools/RvQuery -- dictionary
+dotnet run --project tools/SongQuery -- dictionary
 ```
 
 `--save file.json` writes the raw response (for a new test fixture) and skips the cache.

@@ -1,4 +1,4 @@
-# Installing YARG Rhythmverse Browser
+# Installing YARG Song Browser
 
 The plugin runs inside YARG through **BepInEx 5** (the Mono build, not IL2CPP). YARG itself isn't changed: BepInEx sits next to it in the install folder and loads the plugin at startup.
 
@@ -99,10 +99,10 @@ Enabled = true
 
 ## 3. Install the plugin
 
-Until there are releases, build it (next section) or take a built `YargRhythmverseBrowser.dll`, and copy it to:
+Until there are releases, build it (next section) or take a built `YargSongBrowser.dll`, and copy it to:
 
 ```
-<YARG folder>/BepInEx/plugins/YargRhythmverseBrowser/YargRhythmverseBrowser.dll
+<YARG folder>/BepInEx/plugins/YargSongBrowser/YargSongBrowser.dll
 ```
 
 From Phase 2 on, three more DLLs go in the same folder: `SharpCompress.dll`, `Microsoft.Bcl.AsyncInterfaces.dll` and `System.Text.Encoding.CodePages.dll` (for unpacking downloads).
@@ -129,7 +129,7 @@ Edit `local.props`: set `YargManagedDir` to `<YARG folder>/YARG_Data/Managed` (a
 dotnet build src -c Release
 ```
 
-The DLL is `src/bin/Release/netstandard2.1/YargRhythmverseBrowser.dll`. The build downloads BepInEx's reference assemblies from `nuget.bepinex.dev`. To build without that, set `BepInExCoreDir` in `local.props` to `<YARG folder>/BepInEx/core`.
+The DLL is `src/bin/Release/netstandard2.1/YargSongBrowser.dll`. The build downloads BepInEx's reference assemblies from `nuget.bepinex.dev`. To build without that, set `BepInExCoreDir` in `local.props` to `<YARG folder>/BepInEx/core`.
 
 To check that a YARG version still has everything the plugin uses, without starting it:
 
@@ -142,18 +142,18 @@ dotnet run --project tools/HookAudit -- "<YARG folder>/YARG_Data/Managed"
 Start YARG (on Linux through `run_bepinex.sh`), wait for the main menu, then look in `BepInEx/LogOutput.log`:
 
 ```bash
-grep "YARG Rhythmverse Browser" BepInEx/LogOutput.log
+grep "YARG Song Browser" BepInEx/LogOutput.log
 ```
 
 Expected, with your own numbers and paths:
 
 ```
-[Info   :YARG Rhythmverse Browser] YARG Rhythmverse Browser 0.0.1 loaded.
-[Info   :YARG Rhythmverse Browser] YARG version: v0.15.0
-[Info   :YARG Rhythmverse Browser] Hook check: all 39 YARG targets found.
-[Info   :YARG Rhythmverse Browser] SongContainer.Count: 1234 songs in the library.
-[Info   :YARG Rhythmverse Browser] YARG data folder: /home/you/.config/unity3d/YARC/YARG/release
-[Info   :YARG Rhythmverse Browser] Song folders (1): /home/you/Songs
+[Info   :YARG Song Browser] YARG Song Browser 0.0.1 loaded.
+[Info   :YARG Song Browser] YARG version: v0.15.0
+[Info   :YARG Song Browser] Hook check: all 39 YARG targets found.
+[Info   :YARG Song Browser] SongContainer.Count: 1234 songs in the library.
+[Info   :YARG Song Browser] YARG data folder: /home/you/.config/unity3d/YARC/YARG/release
+[Info   :YARG Song Browser] Song folders (1): /home/you/Songs
 ```
 
 After a rescan in YARG's music library, a `Library changed: ...` line shows the new count. If the hook check lists missing targets, send the log: those are the YARG internals that moved in this version.
@@ -164,5 +164,5 @@ The YARC Launcher replaces the whole YARG folder when it updates YARG, which **r
 
 ## Uninstall
 
-- The plugin: delete `BepInEx/plugins/YargRhythmverseBrowser/`.
+- The plugin: delete `BepInEx/plugins/YargSongBrowser/`.
 - BepInEx too, on Linux: delete `BepInEx/`, `run_bepinex.sh`, `libdoorstop.so` and `changelog.txt` from the YARG folder. On Windows: `BepInEx\`, `winhttp.dll`, `doorstop_config.ini`, `.doorstop_version` and `changelog.txt`. Or let the launcher reinstall YARG.

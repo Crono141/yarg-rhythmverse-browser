@@ -8,14 +8,14 @@ Code in this repository that started from another project's code is listed here,
 
 Used in:
 
-- `src/YargRhythmverseBrowser.csproj`, `Directory.Build.props`, `local.props.example`: building against an installed YARG's assemblies through a git-ignored `local.props`, and the deploy step.
+- `src/YargSongBrowser.csproj`, `Directory.Build.props`, `local.props.example`: building against an installed YARG's assemblies through a git-ignored `local.props`, and the deploy step.
 - `src/Game/YargProbe.cs`: keeping YARG-facing calls in `NoInlining` methods so a renamed YARG member fails at a catchable call site.
 
 ## YARGLE
 
 <https://github.com/djrobson5/YARGLE>, MIT license.
 
-Used in `src/Rhythmverse/RhythmverseParser.cs` (and the client's request headers and list-vs-search rule in `RhythmverseClient.cs`): the lenient response envelope, per-field coercion, and which fields to read from the song versus the file, adapted from YARGLE's `src-tauri/src/rhythmverse.rs`.
+Used in `src/Sources/Rhythmverse/RhythmverseParser.cs` (and the client's request headers and list-vs-search rule in `RhythmverseClient.cs`, and the download-page fallback in `RhythmverseDownloader.cs`): the lenient response envelope, per-field coercion, and which fields to read from the song versus the file, adapted from YARGLE's `src-tauri/src/rhythmverse.rs`.
 
 ```
 MIT License
@@ -43,7 +43,7 @@ SOFTWARE.
 
 ## Shipped with the plugin
 
-These libraries' DLLs are distributed next to `YargRhythmverseBrowser.dll` (Phase 2: unpacking downloads).
+These libraries' DLLs are distributed next to `YargSongBrowser.dll` (Phase 2: unpacking downloads).
 
 ### SharpCompress 0.50.12
 

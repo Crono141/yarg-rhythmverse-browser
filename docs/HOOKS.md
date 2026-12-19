@@ -149,7 +149,7 @@ Fallback when injection fails: `SongContainer.RunRefresh(false, new LoadingConte
 
 ### Duplicates and "In library"
 
-`SongEntry.Hash` (`HashWrapper`) is YARG's chart hash, not Rhythmverse's `gamefile_hash`/`gameplay_file_hash`, which are hashes of the downloaded file. "In library" should check the plugin's own record first (`rhythmverse.json` with `file_id` and `gamefile_hash`), then `SongsByHash` for songs it has scanned. Matching a Rhythmverse song against songs the player got elsewhere needs artist/title matching. YARGLE's `duplicates.rs` is the reference.
+`SongEntry.Hash` (`HashWrapper`) is YARG's chart hash, not a source's file hashes (Rhythmverse's `gamefile_hash`/`gameplay_file_hash`), which are hashes of the downloaded file. "In library" should check the plugin's own record first (`song-browser.json` with `file_id` and `gamefile_hash`), then `SongsByHash` for songs it has scanned. Matching a Rhythmverse song against songs the player got elsewhere needs artist/title matching. YARGLE's `duplicates.rs` is the reference.
 
 ## Paths
 
@@ -161,7 +161,7 @@ Fallback when injection fails: `SongContainer.RunRefresh(false, new LoadingConte
 | `PathHelper.SetlistPath` | `<launcher download location>/Setlists` (official setlists, from the `-download-location` argument), always scanned | same |
 | YargNetplay received songs | `Application.persistentDataPath/NetplaySongs` (shared by stable and nightly) | `ReceivedSongs.Initialize` |
 
-Default download folder (Crono141's call): `<YARG's first song folder>/Rhythmverse`, inside a library YARG already scans, so downloads are permanent library songs. Details in `docs/LIBRARY.md`.
+Default download folder: `~/YARG Songs/Downloads` (set from the Song Browser page), added to YARG's song folders so downloads are permanent library songs. Details in `docs/LIBRARY.md`.
 
 ## Toasts and dialogs
 

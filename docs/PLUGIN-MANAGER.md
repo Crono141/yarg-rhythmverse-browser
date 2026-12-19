@@ -4,7 +4,7 @@ Crono141's idea (2026-12-19), not started. It gets its own repo when work begins
 
 ## The problem
 
-The YARC Launcher replaces the whole YARG folder on every update, which removes BepInEx and every plugin. Nightly updates come often, so after each one Crono141 has to reinstall BepInEx, the Rhythmverse browser, the on-screen keyboard, and any other plugins (YargNetplay, Setlist-Bridge) by hand.
+The YARC Launcher replaces the whole YARG folder on every update, which removes BepInEx and every plugin. Nightly updates come often, so after each one Crono141 has to reinstall BepInEx, the Song Browser, the on-screen keyboard, and any other plugins (YargNetplay, Setlist-Bridge) by hand.
 
 ## What it would do
 

@@ -1,22 +1,22 @@
-# YARG Rhythmverse Browser
+# YARG Song Browser
 
-A BepInEx 5 plugin for [YARG](https://github.com/YARC-Official/YARG) that will add a **Browse Rhythmverse** screen to YARG's own menus: search, filter and sort [Rhythmverse](https://rhythmverse.co)'s YARG-compatible songs, download them into a songs folder, and play them without leaving the game, with a guitar, drums or a keyboard.
+A BepInEx 5 plugin for [YARG](https://github.com/YARC-Official/YARG) that will add a **Song Browser** screen to YARG's own menus: search, filter and sort song sites' YARG-compatible songs (first [Rhythmverse](https://rhythmverse.co); Chorus Encore and others later), download them into a songs folder, and play them without leaving the game, with a guitar, drums or a keyboard.
 
-**Status: Phase 2 (downloads) built, 2026-12-19.** Downloading and installing songs works from a terminal (`tools/RvQuery download`), checked with real files against YARG's own scanner; it isn't wired into the game yet. Phase 1 (the Rhythmverse client) is done too. Phase 0 passed on nightly b4509: the plugin loads into YARG, logs YARG's version and library size, and checks the YARG internals later phases use. Phase 1 adds the Rhythmverse client (search, browse, dictionary, filters, disk cache) with tests against real saved responses; it isn't wired into the game yet. Try it from a terminal:
+**Status: Phase 2 (downloads) built, 2026-12-19.** Downloading and installing songs works from a terminal (`tools/SongQuery download`), checked with real files against YARG's own scanner; it isn't wired into the game yet. Phase 1 (the first song source, Rhythmverse) is done too. Phase 0 passed on nightly b4509: the plugin loads into YARG, logs YARG's version and library size, and checks the YARG internals later phases use. Phase 1 adds the first song source, Rhythmverse (search, browse, filter labels, disk cache) with tests against real saved responses; it isn't wired into the game yet. Try it from a terminal:
 
 ```bash
-dotnet run --project tools/RvQuery -- search "Iron Maiden" --instrument drums
+dotnet run --project tools/SongQuery -- search "Iron Maiden" --instrument drums
 ```
 
 ```bash
-dotnet run --project tools/RvQuery -- download "Iron Maiden" --instrument drums --pick 3
+dotnet run --project tools/SongQuery -- download "Iron Maiden" --instrument drums --pick 3
 ```
 
-`download` installs the picked row into `~/YARG Songs/Rhythmverse` (or `--to folder`). API notes: [docs/RHYTHMVERSE.md](docs/RHYTHMVERSE.md); downloads and the library: [docs/LIBRARY.md](docs/LIBRARY.md).
+`download` installs the picked row into `~/YARG Songs/Downloads` (or `--to folder`). API notes: [docs/RHYTHMVERSE.md](docs/RHYTHMVERSE.md); downloads and the library: [docs/LIBRARY.md](docs/LIBRARY.md).
 
 ## Install
 
-See [docs/INSTALL.md](docs/INSTALL.md) (Linux and Windows). In short: install BepInEx 5.4.23.6 into the YARG folder, put `YargRhythmverseBrowser.dll` in `BepInEx/plugins/YargRhythmverseBrowser/`, and on Linux start YARG through `run_bepinex.sh`.
+See [docs/INSTALL.md](docs/INSTALL.md) (Linux and Windows). In short: install BepInEx 5.4.23.6 into the YARG folder, put `YargSongBrowser.dll` in `BepInEx/plugins/YargSongBrowser/`, and on Linux start YARG through `run_bepinex.sh`.
 
 The YARC Launcher removes BepInEx and the plugin whenever it updates YARG, so they have to be installed again after each update.
 
@@ -50,8 +50,8 @@ dotnet run --project tools/HookAudit -- "<YARG folder>/YARG_Data/Managed"
 
 - `src/Plugin.cs`: BepInEx entry point and startup checks.
 - `src/Game/`: everything that touches YARG. `HookTargets.cs` lists every YARG internal used; `HookChecker.cs` checks them; `YargProbe.cs` reads YARG's public state.
-- `src/Rhythmverse/`: the Rhythmverse client, parser, models and disk cache. `src/Downloads/`: the download queue, downloader, installer and installed-songs index. Neither references Unity or YARG; both are tested in `tests/`.
-- `tools/HookAudit/`: the offline hook check. `tools/RvQuery/`: Rhythmverse queries from a terminal.
+- `src/Sources/`: song sources behind one interface (`ISongSource`: search and download), the shared models and the disk cache. `src/Sources/Rhythmverse/`: the Rhythmverse source (its website API client, parser, dictionary and downloader). `src/Downloads/`: the download queue, installer and installed-songs index, the same for every source. None of these reference Unity or YARG; all are tested in `tests/`.
+- `tools/HookAudit/`: the offline hook check. `tools/SongQuery/`: searches and downloads from a terminal, through the plugin's own code.
 - `docs/HOOKS.md`: YARG's hook points and how they differ between versions. `docs/INSTALL.md`: installing.
 - `docs/TEXT-INPUT.md`: how the browser works with the on-screen keyboard plugin ([Crono141/yarg-onscreen-keyboard](https://github.com/Crono141/yarg-onscreen-keyboard)). `docs/PLUGIN-MANAGER.md`: a planned tool that reinstalls BepInEx and plugins after YARG updates. `docs/LIBRARY.md`: where downloads go, single-folder scans, CON files.
 - `reference/`: prior-art repos cloned for reading (git-ignored).
@@ -62,7 +62,7 @@ dotnet run --project tools/HookAudit -- "<YARG folder>/YARG_Data/Managed"
 - [BepInEx](https://github.com/BepInEx/BepInEx) and [HarmonyX](https://github.com/BepInEx/HarmonyX): the mod loader and patching library.
 - [YargNetplay](https://github.com/Johnnycyan/YargNetplay) by Johnnycyan (MIT): the template for the in-game half: pages cloned from YARG's own menus, the main-menu entry, adding songs to the library without a rescan, toasts, installers.
 - [YARG-Setlist-Bridge](https://github.com/d4g/YARG-Setlist-Bridge) (Unlicense): building against an installed YARG, and switching features off when YARG's internals change.
-- [YARGLE](https://github.com/djrobson5/YARGLE) by djrobson5 (MIT): the Rhythmverse client's response parsing is adapted from it; also the reference for downloads, duplicates and CON reading.
+- [YARGLE](https://github.com/djrobson5/YARGLE) by djrobson5 (MIT): the Rhythmverse source's response parsing is adapted from it; also the reference for downloads, duplicates and CON reading.
 - [LemmeGetThatSong](https://github.com/shawkin6cbu/LemmeGetThatSong) (MIT): container detection by magic bytes, CON unpacking, Rhythmverse and Encore search.
 - [YASS](https://github.com/DevPrice/YASS) by DevPrice (Unlicense): reading `songcache.bin` and YARG's data paths.
 - [Bridge](https://github.com/Geomitron/Bridge) by Geomitron (GPL-3.0): reference only, for the Chorus Encore API.
