@@ -42,25 +42,40 @@ namespace YargSongBrowser.Tests
         private static SongPage Page(int page, long total, params SongFile[] songs) =>
             new SongPage { Songs = songs.ToList(), Page = page, Records = 3, TotalFiltered = total, Returned = songs.Length };
 
+        private static SongFile By(string id, string artist, string title, bool con = false) =>
+            new SongFile { Source = "test", FileId = id, Artist = artist, Title = title, IsCon = con, GameFormat = con ? "rb3xbox" : "ch" };
+
         [Fact]
-        public async Task RanksPlayableFormatsFirstWithinEachPage()
+        public async Task KeepsWhatsLoadedSortedByWhatsShown()
         {
+            // Rhythmverse sorts by the file's own artist field; files without one come first even though their song
+            // has an artist (seen live: School of Rock, The Cure, Electric Six, Blink-182, then "10 Years"...).
             var source = new FakeSource
             {
                 Pages = q => q.Page == 1
-                    ? Page(1, 6, Song("a", true), Song("b"), Song("c", true))
-                    : Page(2, 6, Song("d", true), Song("e"), Song("f", null)),
+                    ? Page(1, 6, By("a", "The Cure", "Lullaby"), By("b", "Blink-182", "Dammit"), By("c", "10 Years", "Wasteland"))
+                    : Page(2, 6, By("d", "Blink-182", "Adam's Song"), By("e", "ZZ Top", "La Grange"), By("f", "blink-182", "Aliens"))
             };
             var results = new BrowseResults();
-            await results.SearchAsync(source, new SearchQuery { Records = 3 });
-            Assert.Equal(new[] { "b", "a", "c" }, results.Visible.Select(s => s.FileId));
-            Assert.True(results.HasMore);
+            await results.SearchAsync(source, new SearchQuery { Records = 3, Sort = SongSort.Artist });
+            Assert.Equal(new[] { "c", "b", "a" }, results.Visible.Select(s => s.FileId));
 
             await results.LoadMoreAsync();
-            // Page 1's rows stay where they were; page 2 is ranked on its own. Unknown format counts as playable.
-            Assert.Equal(new[] { "b", "a", "c", "e", "f", "d" }, results.Visible.Select(s => s.FileId));
-            Assert.False(results.HasMore);
+            // Blink-182's songs end up together (case ignored), ordered by title.
+            Assert.Equal(new[] { "c", "d", "f", "b", "a", "e" }, results.Visible.Select(s => s.FileId));
             Assert.Equal(2, source.Requests.Last().Page);
+        }
+
+        [Fact]
+        public async Task PlayableFormatsComeBeforeConsOfTheSameSong()
+        {
+            var source = new FakeSource
+            {
+                Pages = q => Page(1, 3, By("con", "Pink Floyd", "Money", con: true), By("ch", "Pink Floyd", "Money"), By("x", "Pink Floyd", "Eclipse", con: true)),
+            };
+            var results = new BrowseResults();
+            await results.SearchAsync(source, new SearchQuery { Sort = SongSort.Title });
+            Assert.Equal(new[] { "x", "ch", "con" }, results.Visible.Select(s => s.FileId));
         }
 
         [Fact]

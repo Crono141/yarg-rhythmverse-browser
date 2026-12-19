@@ -13,6 +13,8 @@ using YARG.Menu.Data;
 using YARG.Menu.ListMenu;
 using YARG.Menu.MusicLibrary;
 using YARG.Menu.Navigation;
+using YARG.Menu.Overshell;
+using YARG.Menu.Persistent;
 using YargSongBrowser.Browse;
 using YargSongBrowser.Downloads;
 using YargSongBrowser.Game;
@@ -37,7 +39,8 @@ namespace YargSongBrowser.UI.Library
         /// <summary>Not a real YARG menu; YargNetplay uses 4242.</summary>
         public const MenuManager.Menu MenuId = (MenuManager.Menu) 4361;
 
-        private const int PageSize = 50;
+        /// <summary>Rhythmverse takes 3 to 5 seconds a page whatever its size, so pages stay small to show the first rows sooner.</summary>
+        private const int PageSize = 25;
         /// <summary>The next page is requested when the selection comes this close to the end of the list.</summary>
         private const int LoadAheadRows = 8;
         private const float HoldSeconds = 0.4f;
@@ -53,6 +56,8 @@ namespace YargSongBrowser.UI.Library
         private GameObject _searchFocusBorder;
         private Image _searchFocusBackground;
         private TextMeshProUGUI _sortHeaderText, _songCountText;
+        private LayoutElement _helpBarSpacer;
+        private string _pendingParts;
         private NavigationScheme _scheme;
 
         private int _drawnVersion = -1;
@@ -114,6 +119,7 @@ namespace YargSongBrowser.UI.Library
             var starCount = Field("_sortInfoHeaderStarCountText") as TextMeshProUGUI;
             var fullCombo = Field("_sortInfoHeaderFullComboContainer") as GameObject;
             var subHeader = Field("_subHeader") as TextMeshProUGUI;
+            var helpBarSpacer = Field("_helpBarSpacer") as LayoutElement;
             var searching = Field("_searchField") as Component ?? throw new InvalidOperationException("search field not found");
             var sidebarComponent = Field("_sidebar") as Component ?? throw new InvalidOperationException("sidebar not found");
             var popupComponent = Field("_popupMenu") as Component ?? throw new InvalidOperationException("popup menu not found");
@@ -126,6 +132,7 @@ namespace YargSongBrowser.UI.Library
 
             page._sortHeaderText = sortHeader;
             page._songCountText = songCount;
+            page._helpBarSpacer = helpBarSpacer;
             if (starCount != null) starCount.transform.parent.gameObject.SetActive(false); // stars mean nothing before download
             if (fullCombo != null) fullCombo.SetActive(false);
 
@@ -165,7 +172,7 @@ namespace YargSongBrowser.UI.Library
             if (back != null)
             {
                 back.onClick = new Button.ButtonClickedEvent();
-                back.onClick.AddListener(Back);
+                back.onClick.AddListener(page.BackOrClearSearch);
             }
 
             var field = page._searchField;
@@ -193,6 +200,16 @@ namespace YargSongBrowser.UI.Library
         protected override void OnEnable()
         {
             base.OnEnable();
+            // As the library does: keep the list's last row above the help bar and the players' join strip.
+            try
+            {
+                if (_helpBarSpacer != null && HelpBar.Instance != null)
+                    _helpBarSpacer.preferredHeight = ((RectTransform) HelpBar.Instance.transform).rect.height + OvershellStrip.JOIN_STRIP_HEIGHT;
+            }
+            catch (Exception e)
+            {
+                Plugin.Log.LogWarning($"Couldn't size the list above the help bar: {e.Message}");
+            }
             Results.HideCons = Plugin.HideCons.Value;
             _ = Services.OpenFolderAsync(DownloadFolder.Current);
             if (!Results.Started) Search();
@@ -243,7 +260,7 @@ namespace YargSongBrowser.UI.Library
                 new NavigationScheme.Entry(MenuAction.Left, "Menu.MusicLibrary.SkipSection", PreviousSection),
                 new NavigationScheme.Entry(MenuAction.Right, "Menu.MusicLibrary.SkipSection", NextSection),
                 new NavigationScheme.Entry(MenuAction.Green, "Menu.Common.Confirm", ConfirmSelected, hide: true),
-                new NavigationScheme.Entry(MenuAction.Red, "Menu.Common.Back", Back, hide: true),
+                new NavigationScheme.Entry(MenuAction.Red, "Menu.Common.Back", BackOrClearSearch, hide: true),
                 new NavigationScheme.Entry(MenuAction.Yellow, "Enum.SortAttribute.Keys", ToggleKeys),
                 new NavigationScheme.Entry(MenuAction.Blue, "Menu.MusicLibrary.SortAndFilter", OpenSortPopup,
                     onHoldHandler: OpenPartsPopup, holdSeconds: HoldSeconds),
@@ -255,7 +272,17 @@ namespace YargSongBrowser.UI.Library
             _ = Navigator.Instance.PushScheme(_scheme);
         }
 
-        private static void Back() => MenuManager.Instance.PopMenu();
+        /// <summary>Red: clears an active search first (back to browsing), as a guitar can't reach the search box's own clear.</summary>
+        private void BackOrClearSearch()
+        {
+            if (_searchField != null && (_searchField.text.Length > 0 || _lastSearchText.Length > 0))
+            {
+                _searchField.text = "";
+                Search();
+                return;
+            }
+            MenuManager.Instance.PopMenu();
+        }
 
         // ------------------------------------------------------------ list
 
@@ -268,7 +295,7 @@ namespace YargSongBrowser.UI.Library
             foreach (var song in Results.Visible)
             {
                 string next = Sections.For(song, sort);
-                if (next != null && next != section)
+                if (next != null && !Sections.Same(next, section))
                 {
                     list.Add(new SectionRowType(next));
                     section = next;
@@ -328,10 +355,10 @@ namespace YargSongBrowser.UI.Library
         {
             var sort = Results.Query?.Sort ?? Plugin.BrowseSort.Value;
             string sortName = BrowseOptions.Sorts[BrowseOptions.SortIndex(sort)].Label.ToUpperInvariant();
-            var parts = BrowseOptions.FindParts(Plugin.BrowseParts.Value);
+            string parts = BrowseOptions.PartsLabel(Plugin.BrowseParts.Value);
             string text = TextColorer.StyleString("SORTED BY ", MenuData.Colors.HeaderTertiary, 600)
                           + TextColorer.StyleString(sortName, MenuData.Colors.HeaderSecondary, 600)
-                          + TextColorer.StyleString("   " + parts.Label.ToUpperInvariant(), MenuData.Colors.HeaderTertiary, 500);
+                          + TextColorer.StyleString("   " + parts.ToUpperInvariant(), MenuData.Colors.HeaderTertiary, 500);
             if (_sortHeaderText != null && _sortHeaderText.text != text) _sortHeaderText.text = text;
 
             long total = Results.TotalFiltered;
@@ -530,17 +557,49 @@ namespace YargSongBrowser.UI.Library
         private void ToggleKeys()
         {
             Plugin.BrowseParts.Value = BrowseOptions.ToggleKeys(Plugin.BrowseParts.Value);
-            Notify.Info(BrowseOptions.FindParts(Plugin.BrowseParts.Value).Label);
+            Notify.Info(BrowseOptions.PartsLabel(Plugin.BrowseParts.Value));
             Search();
         }
 
         private void OpenSortPopup() => _popup.Show("Sort By...", () => BrowseOptions.Sorts.Select(s =>
             new BrowserPopup.Item(s.Label, () => { Plugin.BrowseSort.Value = s.Sort; Search(); }, s.Sort == Plugin.BrowseSort.Value)).ToList());
 
-        private void OpenPartsPopup() => _popup.Show("Parts", () => BrowseOptions.Parts.Select(p =>
-            new BrowserPopup.Item(p.Label, () => { Plugin.BrowseParts.Value = p.Id; Search(); }, p.Id == Plugin.BrowseParts.Value)).ToList());
+        /// <summary>
+        /// Parts: each part toggles on or off (marked when on); Apply, or Back, searches with the new set. Nothing is
+        /// searched while toggling, so several parts can be changed for one request.
+        /// </summary>
+        private void OpenPartsPopup()
+        {
+            _pendingParts = BrowseOptions.FormatParts(BrowseOptions.ParseParts(Plugin.BrowseParts.Value));
+            _popup.Show("Parts", PartsItems, onBack: ApplyParts);
+        }
+
+        private IReadOnlyList<BrowserPopup.Item> PartsItems()
+        {
+            var chosen = BrowseOptions.ParseParts(_pendingParts);
+            var items = BrowseOptions.Parts.Select(p => new BrowserPopup.Item(p.Label,
+                () => _pendingParts = BrowseOptions.TogglePart(_pendingParts, p.Code), chosen.Contains(p.Code), close: false)).ToList();
+            items.Add(new BrowserPopup.Item($"Apply: {BrowseOptions.PartsLabel(_pendingParts)}", ApplyParts));
+            return items;
+        }
+
+        private void ApplyParts()
+        {
+            if (_pendingParts == null) return;
+            string parts = _pendingParts;
+            _pendingParts = null;
+            if (parts == BrowseOptions.FormatParts(BrowseOptions.ParseParts(Plugin.BrowseParts.Value))) return;
+            Plugin.BrowseParts.Value = parts;
+            Search();
+        }
 
         private void OpenMoreOptions() => _popup.Show("More Options", MoreOptionItems);
+
+        private static System.Collections.IEnumerator NextFrame(Action action)
+        {
+            yield return null;
+            action();
+        }
 
         private IReadOnlyList<BrowserPopup.Item> MoreOptionItems()
         {
@@ -555,8 +614,7 @@ namespace YargSongBrowser.UI.Library
                     items.Add(new BrowserPopup.Item($"Open Song Page on {Services.Source.Name}", () => Application.OpenURL(song.DetailUrl)));
             }
 
-            var parts = BrowseOptions.FindParts(Plugin.BrowseParts.Value);
-            items.Add(new BrowserPopup.Item("Parts: " + parts.Label, OpenPartsPopup, close: false));
+            items.Add(new BrowserPopup.Item("Parts: " + BrowseOptions.PartsLabel(Plugin.BrowseParts.Value), OpenPartsPopup, close: false));
             items.Add(new BrowserPopup.Item("Hide Rock Band CONs: " + (Plugin.HideCons.Value ? "On" : "Off"), () =>
             {
                 Plugin.HideCons.Value = !Plugin.HideCons.Value;
@@ -564,7 +622,9 @@ namespace YargSongBrowser.UI.Library
             }, close: false));
 
             string folder = DownloadFolder.Current;
-            items.Add(new BrowserPopup.Item("Download Folder: " + folder, () => FileExplorerHelper.OpenChooseFolder(folder, FolderActions.Change)));
+            // The picker opens a frame after the popup has closed, so the two never hold input at the same time.
+            items.Add(new BrowserPopup.Item("Download Folder: " + folder, () => StartCoroutine(NextFrame(() =>
+                FileExplorerHelper.OpenChooseFolder(folder, FolderActions.Change)))));
             if (!DownloadFolder.InYargSongFolders(folder))
                 items.Add(new BrowserPopup.Item("Add Download Folder to YARG's Song Folders", () => FolderActions.Change(folder)));
             items.Add(new BrowserPopup.Item("Open Download Folder", FolderActions.Open));

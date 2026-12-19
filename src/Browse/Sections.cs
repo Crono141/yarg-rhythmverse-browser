@@ -6,8 +6,9 @@ namespace YargSongBrowser.Browse
 {
     /// <summary>
     /// The section header a song falls under for the current sort, as in YARG's music library: the first letter for
-    /// Song, Artist and Charter, the year for Year, YARG's own length bands for Duration, and so on. The source sorts,
-    /// so sections arrive in order page by page and a header is drawn wherever the section changes.
+    /// Song, the artist's or charter's name for Artist and Charter, the year for Year, YARG's own length bands for
+    /// Duration, and so on. <see cref="SongOrder"/> keeps each section's songs together; a header is drawn wherever
+    /// the section changes (<see cref="Same"/>).
     /// </summary>
     public static class Sections
     {
@@ -15,14 +16,19 @@ namespace YargSongBrowser.Browse
         public static string For(SongFile song, SongSort sort) => sort switch
         {
             SongSort.Title => Letter(song.Title),
-            SongSort.Artist => Letter(song.Artist),
-            SongSort.Charter => Letter(song.Charter),
+            SongSort.Artist => Name(song.Artist, "Unknown Artist"),
+            SongSort.Charter => Name(song.Charter, "Unknown Charter"),
             SongSort.ReleaseDate => song.Year is long year && year > 0 ? year.ToString(CultureInfo.InvariantCulture) : "Unknown Year",
             SongSort.Length => LengthBand(song.SongLengthSeconds),
             SongSort.Newest => Month(song.FileUpdated),
             SongSort.MostDownloaded => DownloadBand(song.Downloads),
             _ => null,
         };
+
+        /// <summary>Whether two headers name the same section: case and accents ignored, as <see cref="SongOrder"/> sorts.</summary>
+        public static bool Same(string a, string b) => a != null && b != null && SongOrder.Text(a, b) == 0;
+
+        private static string Name(string name, string unknown) => string.IsNullOrWhiteSpace(name) ? unknown : name.Trim();
 
         /// <summary>A-Z by the first letter (accents removed); "#" for digits, symbols and other scripts.</summary>
         public static string Letter(string text)

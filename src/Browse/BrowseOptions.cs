@@ -6,66 +6,85 @@ using YargSongBrowser.Sources;
 namespace YargSongBrowser.Browse
 {
     /// <summary>
-    /// Which parts a song must have charted. Several instruments mean all of them (checked live on Rhythmverse,
-    /// 2026-12-19: <c>instrument[]=guitar&amp;instrument[]=bass&amp;...</c> only returns files with every one).
+    /// The parts filter: the set of parts a song must have charted, chosen one by one (Crono141, 2026-12-19). Several
+    /// instruments mean all of them (checked live on Rhythmverse: <c>instrument[]=guitar&amp;instrument[]=bass</c> only
+    /// returns files with both). Stored in the config as a comma list of the source's codes, e.g.
+    /// <c>guitar,bass,drums,vocals</c>; empty means any song.
     /// </summary>
-    public sealed class PartsChoice
-    {
-        /// <summary>Stored in the plugin's config.</summary>
-        public readonly string Id;
-        public readonly string Label;
-        /// <summary>Instrument filter codes (Rhythmverse's for now); empty for any song.</summary>
-        public readonly string[] Instruments;
-
-        public PartsChoice(string id, string label, params string[] instruments)
-        {
-            Id = id;
-            Label = label;
-            Instruments = instruments;
-        }
-
-        /// <summary>The one instrument whose difficulty rows show, or null when several or none are chosen.</summary>
-        public string Single => Instruments.Length == 1 ? Instruments[0] : null;
-
-        public bool RequiresKeys => Instruments.Contains("keys");
-
-        public void ApplyTo(SearchQuery query)
-        {
-            if (Instruments.Length > 0) query.Filter("instrument", Instruments);
-            else query.Filters.Remove("instrument");
-        }
-    }
-
-    /// <summary>The browser's filter and sort choices, without Unity.</summary>
     public static class BrowseOptions
     {
-        public const string FullBandId = "fullband";
-        public const string FullBandKeysId = "fullband+keys";
+        /// <summary>The default: guitar, bass, drums and vocals.</summary>
+        public const string FullBand = "guitar,bass,drums,vocals";
 
-        /// <summary>Full band first: Crono141's default (2026-12-19), with a one-button switch to also require keys.</summary>
-        public static readonly IReadOnlyList<PartsChoice> Parts = new[]
+        /// <summary>The parts offered, in display order: (source filter code, label). Codes are Rhythmverse's.</summary>
+        public static readonly IReadOnlyList<(string Code, string Label)> Parts = new[]
         {
-            new PartsChoice(FullBandId, "Full Band", "guitar", "bass", "drums", "vocals"),
-            new PartsChoice(FullBandKeysId, "Full Band + Keys", "guitar", "bass", "drums", "vocals", "keys"),
-            new PartsChoice("any", "Any"),
-            new PartsChoice("guitar", "Guitar", "guitar"),
-            new PartsChoice("bass", "Bass", "bass"),
-            new PartsChoice("drums", "Drums", "drums"),
-            new PartsChoice("vocals", "Vocals", "vocals"),
-            new PartsChoice("keys", "Keys", "keys"),
+            ("guitar", "Guitar"),
+            ("bass", "Bass"),
+            ("drums", "Drums"),
+            ("vocals", "Vocals"),
+            ("keys", "Keys"),
+            ("proguitar", "Pro Guitar"),
+            ("probass", "Pro Bass"),
+            ("prokeys", "Pro Keys"),
         };
 
-        public static PartsChoice FindParts(string id) => Parts.FirstOrDefault(p => p.Id == id) ?? Parts[0];
-
-        public static int PartsIndex(string id)
+        /// <summary>The chosen parts from the config, known codes only, in display order. Reads the older single-choice ids too.</summary>
+        public static string[] ParseParts(string config)
         {
-            for (int i = 0; i < Parts.Count; i++)
-                if (Parts[i].Id == id) return i;
-            return 0;
+            string value = (config ?? "").Trim().ToLowerInvariant();
+            value = value switch
+            {
+                "fullband" => FullBand,
+                "fullband+keys" => FullBand + ",keys",
+                "any" => "",
+                _ => value,
+            };
+            var chosen = new HashSet<string>(value.Split(new[] { ',', ' ' }, StringSplitOptions.RemoveEmptyEntries));
+            return Parts.Where(p => chosen.Contains(p.Code)).Select(p => p.Code).ToArray();
         }
 
-        /// <summary>The quick keys switch: Full Band and Full Band + Keys swap; any other choice goes to Full Band + Keys.</summary>
-        public static string ToggleKeys(string id) => id == FullBandKeysId ? FullBandId : FullBandKeysId;
+        public static string FormatParts(IEnumerable<string> codes)
+        {
+            var chosen = new HashSet<string>(codes ?? Array.Empty<string>());
+            return string.Join(",", Parts.Where(p => chosen.Contains(p.Code)).Select(p => p.Code));
+        }
+
+        /// <summary>"Full Band", "Full Band + Keys", "Any Parts", or the parts joined: "Guitar + Bass".</summary>
+        public static string PartsLabel(string config)
+        {
+            var codes = ParseParts(config);
+            string joined = string.Join(",", codes);
+            if (codes.Length == 0) return "Any Parts";
+            if (joined == FullBand) return "Full Band";
+            if (joined == FullBand + ",keys") return "Full Band + Keys";
+            return string.Join(" + ", Parts.Where(p => codes.Contains(p.Code)).Select(p => p.Label));
+        }
+
+        /// <summary>Adds the part if it's missing, removes it if it's there.</summary>
+        public static string TogglePart(string config, string code)
+        {
+            var codes = new List<string>(ParseParts(config));
+            if (!codes.Remove(code)) codes.Add(code);
+            return FormatParts(codes);
+        }
+
+        /// <summary>The quick keys switch (Yellow): keys added to or removed from whatever parts are chosen.</summary>
+        public static string ToggleKeys(string config) => TogglePart(config, "keys");
+
+        /// <summary>The one part whose difficulty matters most for the rows, or null when several or none are chosen.</summary>
+        public static string SinglePart(string config)
+        {
+            var codes = ParseParts(config);
+            return codes.Length == 1 ? codes[0] : null;
+        }
+
+        public static void ApplyParts(SearchQuery query, string config)
+        {
+            var codes = ParseParts(config);
+            if (codes.Length > 0) query.Filter("instrument", codes);
+            else query.Filters.Remove("instrument");
+        }
 
         /// <summary>
         /// The sorts, labelled in the music library's own words (YARG's <c>SortAttribute</c> names; Most Downloaded
@@ -85,10 +104,10 @@ namespace YargSongBrowser.Browse
         public static int SortIndex(SongSort sort) => Math.Max(0, Sorts.ToList().FindIndex(s => s.Sort == sort));
 
         /// <summary>A query for the current choices; text shorter than the source's minimum browses instead.</summary>
-        public static SearchQuery Query(string text, SongSort sort, string partsId, int records)
+        public static SearchQuery Query(string text, SongSort sort, string partsConfig, int records)
         {
             var query = new SearchQuery { Text = (text ?? "").Trim(), Sort = sort, Records = records };
-            FindParts(partsId).ApplyTo(query);
+            ApplyParts(query, partsConfig);
             return query;
         }
     }

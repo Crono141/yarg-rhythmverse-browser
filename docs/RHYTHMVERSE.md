@@ -37,6 +37,8 @@ The site's own browse page offers these (its `<option value="field|ORDER">` list
 | `length` | by `song_length`; endless setlists (32767 s) at the long end | Duration |
 | `release_date` | roughly by release year; not strict | Year |
 
+**The sort uses the file's own fields** (`file_artist`, `file_title`...), not the song's. Files whose own field is empty come first: sorting by artist, the first page started with School of Rock, The Cure, Electric Six and Blink-182 (all with `file_artist: null`), then `10 Years`, `100 gecs`... The browser therefore keeps what it has loaded sorted by the song's own values (`src/Browse/SongOrder.cs`) and uses the server's order only for which songs arrive next. **Search (`search/live`) pages correctly but barely sorts.** Each request takes 3 to 5 seconds whatever the page size (25: 3.8 s, 50: 4.7 s), so the browser asks for 25 at a time.
+
 With `title` ascending, the first rows are files with no song data at all (`data: null` or `{}`); the parser leaves those out. Album, genre and source can't be sorted by; genre can be filtered.
 
 ### Instrument filters

@@ -8,42 +8,46 @@ namespace YargSongBrowser.Tests
 {
     public class BrowseOptionsTests
     {
-        [Fact]
-        public void FullBandIsTheDefaultAndNeedsAllFourParts()
+        [Theory]
+        [InlineData("guitar,bass,drums,vocals", "guitar,bass,drums,vocals", "Full Band")]
+        [InlineData("fullband", "guitar,bass,drums,vocals", "Full Band")]
+        [InlineData("fullband+keys", "guitar,bass,drums,vocals,keys", "Full Band + Keys")]
+        [InlineData("any", "", "Any Parts")]
+        [InlineData("", "", "Any Parts")]
+        [InlineData("drums", "drums", "Drums")]
+        [InlineData("bass, guitar", "guitar,bass", "Guitar + Bass")]
+        [InlineData("guitar,nonsense", "guitar", "Guitar")]
+        public void PartsParseOldAndNewConfigs(string config, string parsed, string label)
         {
-            var parts = BrowseOptions.FindParts("no such id");
-            Assert.Equal(BrowseOptions.FullBandId, parts.Id);
-            Assert.Equal(new[] { "guitar", "bass", "drums", "vocals" }, parts.Instruments);
-            Assert.Null(parts.Single);
-            Assert.False(parts.RequiresKeys);
+            Assert.Equal(parsed, string.Join(",", BrowseOptions.ParseParts(config)));
+            Assert.Equal(label, BrowseOptions.PartsLabel(config));
         }
 
         [Fact]
-        public void KeysToggleSwapsFullBandWithAndWithoutKeys()
+        public void TogglingAddsAndRemovesParts()
         {
-            Assert.Equal(BrowseOptions.FullBandKeysId, BrowseOptions.ToggleKeys(BrowseOptions.FullBandId));
-            Assert.Equal(BrowseOptions.FullBandId, BrowseOptions.ToggleKeys(BrowseOptions.FullBandKeysId));
-            Assert.Equal(BrowseOptions.FullBandKeysId, BrowseOptions.ToggleKeys("drums"));
-            Assert.True(BrowseOptions.FindParts(BrowseOptions.FullBandKeysId).RequiresKeys);
+            string config = BrowseOptions.TogglePart(BrowseOptions.FullBand, "drums");
+            Assert.Equal("guitar,bass,vocals", config);
+            Assert.Equal(BrowseOptions.FullBand, BrowseOptions.TogglePart(config, "drums"));
+            Assert.Equal("guitar,bass,drums,vocals,keys", BrowseOptions.ToggleKeys(BrowseOptions.FullBand));
+            Assert.Equal(BrowseOptions.FullBand, BrowseOptions.ToggleKeys("guitar,bass,drums,vocals,keys"));
+            Assert.Equal("drums", BrowseOptions.SinglePart("drums"));
+            Assert.Null(BrowseOptions.SinglePart(BrowseOptions.FullBand));
         }
 
         [Fact]
-        public void FullBandBecomesOneInstrumentFieldPerPart()
+        public void PartsBecomeOneInstrumentFieldEach()
         {
-            var query = BrowseOptions.Query(" maiden ", SongSort.Artist, BrowseOptions.FullBandKeysId, 25);
+            var query = BrowseOptions.Query(" maiden ", SongSort.Artist, "guitar,bass,drums,vocals,keys", 25);
             var form = RhythmverseClient.BuildForm(query).Select(p => p.Key + "=" + p.Value).ToList();
             Assert.Equal(new[] { "instrument[]=guitar", "instrument[]=bass", "instrument[]=drums", "instrument[]=vocals", "instrument[]=keys" },
                 form.Where(f => f.StartsWith("instrument")));
             Assert.Contains("text=maiden", form);
             Assert.Contains("sort[0][sort_by]=artist", form);
-        }
 
-        [Fact]
-        public void OneInstrumentIsAPlainFieldAndAnyHasNone()
-        {
             var drums = RhythmverseClient.BuildForm(BrowseOptions.Query("", SongSort.Newest, "drums", 25));
             Assert.Contains(drums, p => p.Key == "instrument" && p.Value == "drums");
-            var any = RhythmverseClient.BuildForm(BrowseOptions.Query("", SongSort.Newest, "any", 25));
+            var any = RhythmverseClient.BuildForm(BrowseOptions.Query("", SongSort.Newest, "", 25));
             Assert.DoesNotContain(any, p => p.Key.StartsWith("instrument"));
         }
 

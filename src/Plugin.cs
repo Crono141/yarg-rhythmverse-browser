@@ -65,8 +65,8 @@ namespace YargSongBrowser
 
             FolderSetting = Config.Bind("Downloads", "Folder", DownloadFolderRules.DefaultFolder(),
                 "Where downloaded songs go. Change it on the Song Browser page, which also adds it to YARG's song folders.");
-            BrowseParts = Config.Bind("Browse", "Parts", BrowseOptions.FullBandId,
-                "Which parts a song must have: fullband (guitar, bass, drums, vocals), fullband+keys, any, guitar, bass, drums, vocals or keys.");
+            BrowseParts = Config.Bind("Browse", "Parts", BrowseOptions.FullBand,
+                "The parts a song must all have charted, comma separated: guitar, bass, drums, vocals, keys, proguitar, probass, prokeys. Empty for any song.");
             BrowseSort = Config.Bind("Browse", "Sort", SongSort.MostDownloaded, "How results are ordered.");
             HideCons = Config.Bind("Browse", "HideRockBandCons", false,
                 "Leave Rock Band CON files out of the results. Their audio may be encrypted, which YARG can't play.");

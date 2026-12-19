@@ -34,7 +34,8 @@ namespace YargSongBrowser.UI
         /// <summary>The Profiles page's own logic component (ProfileListMenu or ProfilesMenu).</summary>
         public static Component FindMenu(GameObject page) => page
             .GetComponents<MonoBehaviour>()
-            .FirstOrDefault(c => c != null && HarmonyLib.AccessTools.Field(c.GetType(), PrefabField) != null);
+            .FirstOrDefault(c => c != null && c.GetType().GetField(PrefabField,
+                System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic) != null);
 
         /// <summary>
         /// Takes the page's row and list header prefabs, then removes the page's own logic and the parts the Song

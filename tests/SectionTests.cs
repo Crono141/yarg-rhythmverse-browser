@@ -32,14 +32,35 @@ namespace YargSongBrowser.Tests
             var song = new SongFile { Title = "Beat It", Artist = "Michael Jackson", Charter = "Harmonix", Year = 1982,
                                       SongLengthSeconds = 258, FileUpdated = "2026-12-01 18:22:05", Downloads = 23373 };
             Assert.Equal("B", Sections.For(song, SongSort.Title));
-            Assert.Equal("M", Sections.For(song, SongSort.Artist));
-            Assert.Equal("H", Sections.For(song, SongSort.Charter));
+            Assert.Equal("Michael Jackson", Sections.For(song, SongSort.Artist));
+            Assert.Equal("Harmonix", Sections.For(song, SongSort.Charter));
             Assert.Equal("1982", Sections.For(song, SongSort.ReleaseDate));
             Assert.Equal("Medium (3-5 Min)", Sections.For(song, SongSort.Length));
             Assert.Equal("December 2026", Sections.For(song, SongSort.Newest));
             Assert.Equal("10,000+ Downloads", Sections.For(song, SongSort.MostDownloaded));
             song.Year = 0;
             Assert.Equal("Unknown Year", Sections.For(song, SongSort.ReleaseDate));
+        }
+
+        [Fact]
+        public void SongSortsPutSymbolsFirstAsOneSectionAndUnknownsLast()
+        {
+            SongFile S(string title, long? year = null) => new SongFile { Source = "t", FileId = title, Title = title, Artist = "A", Year = year };
+            var songs = new[] { S("Zebra"), S("(Blood Rivers)"), S("3 Libras"), S("어쩌다"), S("apple"), S("Être") };
+            var ordered = songs.OrderBy(s => s, SongOrder.For(SongSort.Title, false)).Select(s => Sections.For(s, SongSort.Title)).ToList();
+            Assert.Equal(new[] { "#", "#", "#", "A", "E", "Z" }, ordered);
+
+            var years = new[] { S("a", 1999), S("b", null), S("c", 2024), S("d", 0) };
+            Assert.Equal(new[] { "c", "a", "b", "d" }, years.OrderBy(s => s, SongOrder.For(SongSort.ReleaseDate, true)).Select(s => s.Title));
+            Assert.Equal(new[] { "a", "c", "b", "d" }, years.OrderBy(s => s, SongOrder.For(SongSort.ReleaseDate, false)).Select(s => s.Title));
+        }
+
+        [Fact]
+        public void HeadersMatchIgnoringCaseAndAccents()
+        {
+            Assert.True(Sections.Same("Blink-182", "blink-182"));
+            Assert.True(Sections.Same("Beyoncé", "Beyonce"));
+            Assert.False(Sections.Same("ZZ Top", "ZZ Top (WaveGroup)"));
         }
 
         [Fact]

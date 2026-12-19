@@ -9,10 +9,15 @@ namespace YargSongBrowser.Browse
 {
     /// <summary>
     /// The Song Browser's result list, without Unity: the current search, the pages loaded so far, and what to show.
-    /// Each page is ranked with formats YARG can always play first and Rock Band CONs (whose audio may be encrypted)
-    /// last; ranking stays within a page so loading the next page never moves rows the player has already seen.
-    /// CONs can be hidden altogether. Only one request runs at a time: a new search cancels the one before, and a
-    /// late answer to an old search is dropped.
+    ///
+    /// Everything loaded is kept sorted here by what the player sees (<see cref="SongOrder"/>). The source's own sort
+    /// only decides which songs arrive next: Rhythmverse sorts by the file's fields, which can be empty or differ from
+    /// the song's (files with no <c>file_artist</c> come first when sorting by artist), and its search barely sorts at
+    /// all. A song that arrives out of place joins its right section. Among songs that sort the same, formats YARG
+    /// can always play come before Rock Band CONs (whose audio may be encrypted); CONs can also be hidden.
+    ///
+    /// Only one request runs at a time: a new search cancels the one before, and a late answer to an old search is
+    /// dropped.
     /// </summary>
     public sealed class BrowseResults
     {
@@ -122,21 +127,23 @@ namespace YargSongBrowser.Browse
 
             TotalFiltered = page.TotalFiltered;
             HasMore = page.HasMore && page.Songs.Count > 0;
-            foreach (var song in Rank(page.Songs))
+            foreach (var song in page.Songs)
                 if (_keys.Add(song.Key)) _loaded.Add(song);
             Rebuild();
         }
 
-        /// <summary>Formats YARG can always play first, then CONs, each in the source's order.</summary>
-        public static IEnumerable<SongFile> Rank(IEnumerable<SongFile> songs) => songs
-            .Select((song, index) => (song, index))
-            .OrderBy(x => x.song.IsCon == true ? 1 : 0)
-            .ThenBy(x => x.index)
-            .Select(x => x.song);
-
         private void Rebuild()
         {
-            var visible = _hideCons ? _loaded.Where(s => s.IsCon != true).ToList() : _loaded.ToList();
+            var order = SongOrder.For(Query?.Sort ?? SongSort.Newest, Query?.IsDescending ?? true);
+            // _loaded keeps arrival order, so a stable sort (index as the last tie-break) never shuffles equal rows.
+            var sorted = _loaded.Select((song, index) => (song, index)).ToList();
+            sorted.Sort((a, b) =>
+            {
+                int c = order.Compare(a.song, b.song);
+                return c != 0 ? c : a.index.CompareTo(b.index);
+            });
+            var all = sorted.Select(x => x.song);
+            var visible = _hideCons ? all.Where(s => s.IsCon != true).ToList() : all.ToList();
             HiddenCount = _loaded.Count - visible.Count;
             Visible = visible;
             Version++;
@@ -144,7 +151,7 @@ namespace YargSongBrowser.Browse
 
         private static SearchQuery Copy(SearchQuery query, int page)
         {
-            var copy = new SearchQuery { Text = query.Text ?? "", Page = page, Records = query.Records, Sort = query.Sort };
+            var copy = new SearchQuery { Text = query.Text ?? "", Page = page, Records = query.Records, Sort = query.Sort, Descending = query.Descending };
             foreach (var pair in query.Filters) copy.Filters[pair.Key] = new List<string>(pair.Value);
             return copy;
         }

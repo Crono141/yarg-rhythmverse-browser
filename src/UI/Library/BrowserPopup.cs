@@ -4,6 +4,7 @@ using HarmonyLib;
 using UnityEngine;
 using UnityEngine.Events;
 using YARG.Menu.Common;
+using YARG.Menu.Navigation;
 
 namespace YargSongBrowser.UI.Library
 {
@@ -34,6 +35,7 @@ namespace YargSongBrowser.UI.Library
 
         private string _header;
         private Func<IReadOnlyList<Item>> _items;
+        private Action _onBack;
 
         protected override string ItemKeyRoot => "Menu.MusicLibrary.Popup.Item";
 
@@ -48,18 +50,21 @@ namespace YargSongBrowser.UI.Library
         }
 
         /// <summary>Opens the popup with a header and items; the items are read again whenever a toggle changes one.</summary>
-        public void Show(string header, Func<IReadOnlyList<Item>> items)
+        public void Show(string header, Func<IReadOnlyList<Item>> items, Action onBack = null)
         {
             _header = header;
             _items = items;
+            _onBack = onBack;
             if (IsOpen) Rebuild();
             else Open();
         }
 
         protected override void OnOpened() => Rebuild();
 
-        private void Rebuild()
+        /// <param name="keepSelection">After a toggle: stay on the same item instead of YARG's jump back to the first.</param>
+        private void Rebuild(bool keepSelection = false)
         {
+            int? selected = keepSelection ? NavGroup.SelectedIndex : null;
             BeforeItems();
             SetHeader(_header);
             var items = _items?.Invoke() ?? Array.Empty<Item>();
@@ -69,10 +74,19 @@ namespace YargSongBrowser.UI.Library
                 CreateItemUnlocalized(item.Text, (UnityAction) (() => Run(captured)), item.Current);
             }
             AfterItems();
+            if (selected is int index && NavGroup.Count > 0)
+                NavGroup.SelectAt(Math.Min(index, NavGroup.Count - 1), SelectionOrigin.Programmatically);
         }
 
+        /// <summary>An item that closes the popup closes it first, so whatever it opens (a folder picker) comes after.</summary>
         private void Run(Item item)
         {
+            var itemsBefore = _items;
+            if (item.Close)
+            {
+                _onBack = null;
+                Close();
+            }
             try
             {
                 item.Action?.Invoke();
@@ -81,8 +95,17 @@ namespace YargSongBrowser.UI.Library
             {
                 Plugin.Log.LogError($"Popup item \"{item.Text}\" failed: {e}");
             }
-            if (item.Close) Close();
-            else if (IsOpen) Rebuild();
+            if (!item.Close && IsOpen) Rebuild(keepSelection: _items == itemsBefore);
+        }
+
+        /// <summary>Red: runs the popup's back action (the parts popup applies its choices), then closes.</summary>
+        protected override void Back()
+        {
+            var onBack = _onBack;
+            _onBack = null;
+            Close();
+            try { onBack?.Invoke(); }
+            catch (Exception e) { Plugin.Log.LogError($"Popup back action failed: {e}"); }
         }
     }
 }

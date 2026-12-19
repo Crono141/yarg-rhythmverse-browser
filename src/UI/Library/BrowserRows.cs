@@ -32,6 +32,8 @@ namespace YargSongBrowser.UI.Library
         public override string GetSecondaryText(bool selected)
         {
             string artist = FormatAs(SongRow.Escape(Song.Artist), TextType.Secondary, selected);
+            if (Song.Album.Length > 0)
+                artist += $"<size=75%><alpha=#99>  {SongRow.Escape(Song.Album)}</size><alpha=#FF>";
             string status = _menu.RowStatus(Song);
             return status.Length == 0 ? artist : artist + "   " + status;
         }
