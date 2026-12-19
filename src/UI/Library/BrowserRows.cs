@@ -34,6 +34,8 @@ namespace YargSongBrowser.UI.Library
             string artist = FormatAs(SongRow.Escape(Song.Artist), TextType.Secondary, selected);
             if (Song.Album.Length > 0)
                 artist += $"<size=75%><alpha=#99>  {SongRow.Escape(Song.Album)}</size><alpha=#FF>";
+            string thanks = SongRow.ThanksShort(Song);
+            if (thanks.Length > 0) artist += $"<size=70%><alpha=#88>   {thanks}</size><alpha=#FF>";
             string status = _menu.RowStatus(Song);
             return status.Length == 0 ? artist : artist + "   " + status;
         }

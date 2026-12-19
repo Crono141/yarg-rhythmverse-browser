@@ -56,6 +56,40 @@ namespace YargSongBrowser.Tests
         }
 
         [Fact]
+        public void TheBetterChartOfASongComesFirst()
+        {
+            SongFile C(string id, long? thanks, long? downloads, bool con = false) =>
+                new SongFile { Source = "t", FileId = id, Title = "Money", Artist = "Pink Floyd", Thanks = thanks, Downloads = downloads, IsCon = con };
+            var charts = new[] { C("few", 2, 900), C("con", 99, 9999, con: true), C("liked", 15, 345), C("tie", 15, 500), C("none", null, null) };
+            Assert.Equal(new[] { "tie", "liked", "few", "none", "con" },
+                charts.OrderBy(s => s, SongOrder.For(SongSort.Title, false)).Select(s => s.FileId));
+        }
+
+        [Fact]
+        public void QualityLineSaysWhatTheSourceGave()
+        {
+            var song = new SongFile { Thanks = 15, Downloads = 345, AllDifficulties = true, AudioType = "full", OtherCharts = 3 };
+            Assert.Equal("15 Thanks · 345 Downloads · All Difficulties · Multitrack", SongRow.Quality(song));
+            Assert.Equal("15 Thanks", SongRow.ThanksShort(song));
+            Assert.Equal("3 Other Charts of This Song", SongRow.OtherCharts(song));
+            Assert.Equal("1 Thank · Expert Only", SongRow.Quality(new SongFile { Thanks = 1, AllDifficulties = false, AudioType = "single" }));
+            Assert.Equal("", SongRow.Quality(new SongFile()));
+        }
+
+        [Fact]
+        public void RealResponsesCarryChartQuality()
+        {
+            var page = RhythmverseParser.ParseSongPage(System.IO.File.ReadAllText(System.IO.Path.Combine("fixtures", "search-iron-maiden-drums.real.json")), 1, 25);
+            var bloodBrothers = page.Songs.First(s => s.Title == "Blood Brothers");
+            Assert.Equal(15, bloodBrothers.Thanks);
+            Assert.True(bloodBrothers.AllDifficulties);
+            Assert.Equal("full", bloodBrothers.AudioType);
+            Assert.Equal(3, bloodBrothers.OtherCharts);
+            var genghis = page.Songs.First(s => s.Title == "Genghis Khan");
+            Assert.False(genghis.AllDifficulties); // drums, guitar and bass: Expert only
+        }
+
+        [Fact]
         public void HeadersMatchIgnoringCaseAndAccents()
         {
             Assert.True(Sections.Same("Blink-182", "blink-182"));

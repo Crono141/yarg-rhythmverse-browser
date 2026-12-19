@@ -8,7 +8,8 @@ namespace YargSongBrowser.Browse
     /// <summary>
     /// How the browser orders loaded songs for each sort, so that sections (<see cref="Sections"/>) come out whole and
     /// in order. Text compares like a library would: case and accents ignored, empty values last. Ties go to the next
-    /// field (title, then artist), then formats YARG can always play before Rock Band CONs.
+    /// field (title, then artist), then, between charts of the same song, the better chart first
+    /// (<see cref="BetterChartFirst"/>).
     /// </summary>
     public static class SongOrder
     {
@@ -39,7 +40,19 @@ namespace YargSongBrowser.Browse
             int c = sort == SongSort.Title ? Text(a.Artist, b.Artist) : Text(a.Title, b.Title);
             if (c == 0 && sort != SongSort.Title) c = Text(a.Artist, b.Artist);
             if (c != 0) return c;
-            return (a.IsCon == true ? 1 : 0).CompareTo(b.IsCon == true ? 1 : 0);
+            return BetterChartFirst(a, b);
+        }
+
+        /// <summary>
+        /// Between charts of the same song: formats YARG can always play before Rock Band CONs, then the most thanked,
+        /// then the most downloaded.
+        /// </summary>
+        public static int BetterChartFirst(SongFile a, SongFile b)
+        {
+            int c = (a.IsCon == true ? 1 : 0).CompareTo(b.IsCon == true ? 1 : 0);
+            if (c == 0) c = (b.Thanks ?? 0).CompareTo(a.Thanks ?? 0);
+            if (c == 0) c = (b.Downloads ?? 0).CompareTo(a.Downloads ?? 0);
+            return c;
         }
 
         private static bool Missing(SongFile song, SongSort sort) => sort switch

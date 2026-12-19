@@ -42,6 +42,14 @@ namespace YargSongBrowser.Sources
         public string Rating = "";
         public long? SizeBytes;
         public long? Downloads;
+        /// <summary>Players' thanks (likes) for this chart file: the source's closest thing to a quality rating.</summary>
+        public long? Thanks;
+        /// <summary>True when every charted part has Easy to Expert, false when some part is Expert only; null if unknown.</summary>
+        public bool? AllDifficulties;
+        /// <summary>The audio, in the source's words: on Rhythmverse <c>full</c> (multitrack), <c>partial</c>, <c>single</c> or <c>karaoke</c>.</summary>
+        public string AudioType = "";
+        /// <summary>How many other charts of the same song the source has; null if it doesn't say.</summary>
+        public long? OtherCharts;
         public string Uploader = "";
         /// <summary>When this version was uploaded, as the source writes it (e.g. <c>2026-12-01 18:22:05</c>).</summary>
         public string Uploaded = "";

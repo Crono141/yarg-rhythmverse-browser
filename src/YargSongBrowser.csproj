@@ -13,7 +13,7 @@
     <RootNamespace>YargSongBrowser</RootNamespace>
     <LangVersion>10.0</LangVersion>
     <Nullable>disable</Nullable>
-    <Version>0.4.1</Version>
+    <Version>0.4.2</Version>
 
     <PluginGuid>dev.yargsongbrowser</PluginGuid>
     <PluginName>YARG Song Browser</PluginName>

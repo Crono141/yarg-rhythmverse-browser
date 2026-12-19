@@ -38,3 +38,8 @@ Rhythmverse sorts server-side by **Song, Artist, Charter, Duration, Year and Dat
 ## Order
 
 1. Phase 3 first or the new page first: the new page's sidebar and rows show "In library" and "Can't play: encrypted", which Phase 3 provides. Suggested: build the music-library page now with download states as they are, then Phase 3 fills in the library states.
+
+## Chart quality (Crono141, 2026-12-19)
+
+Crono141 asked for a way to pick the best of several charts of one song. Rhythmverse has no chart rating; thanks and downloads are the signals (docs/RHYTHMVERSE.md, "Chart quality"). Rows show the thanks count after the album. The sidebar's source row shows the quality line ("15 Thanks · 345 Downloads · All Difficulties · Multitrack · 3 Other Charts of This Song"), because the origin is nearly always "Custom/Unknown" there and the library's info rows leave no room for another. Charts of the same song are listed best first. Most Downloaded remains the only quality sort over the whole catalog: the server can't sort by thanks.
+

@@ -47,6 +47,40 @@ namespace YargSongBrowser.Browse
             return $"{Escape(title)}{artist}   <size=70%><color={Dim}>{string.Join(" · ", details)}</color></size>";
         }
 
+        /// <summary>
+        /// What says how good a chart is, for the sidebar: "15 Thanks · 345 Downloads · All Difficulties · Multitrack".
+        /// Only what the source gave.
+        /// </summary>
+        public static string Quality(SongFile song)
+        {
+            var parts = new List<string>();
+            if (song.Thanks is long thanks) parts.Add(thanks == 1 ? "1 Thank" : $"{thanks:N0} Thanks");
+            if (song.Downloads is long downloads) parts.Add(downloads == 1 ? "1 Download" : $"{downloads:N0} Downloads");
+            if (song.AllDifficulties == true) parts.Add("All Difficulties");
+            else if (song.AllDifficulties == false) parts.Add("Expert Only");
+            string audio = song.AudioType switch
+            {
+                "full" => "Multitrack",
+                "partial" => "Partial Multitrack",
+                "karaoke" => "Karaoke",
+                _ => null,
+            };
+            if (audio != null) parts.Add(audio);
+            return string.Join(" · ", parts);
+        }
+
+        /// <summary>The row's short version: thanks, as that's what tells charts of the same song apart. Empty when unknown.</summary>
+        public static string ThanksShort(SongFile song) =>
+            song.Thanks is long thanks ? (thanks == 1 ? "1 Thank" : $"{thanks:N0} Thanks") : "";
+
+        /// <summary>"3 Other Charts of This Song", or empty.</summary>
+        public static string OtherCharts(SongFile song) => song.OtherCharts switch
+        {
+            null or <= 0 => "",
+            1 => "1 Other Chart of This Song",
+            long n => $"{n:N0} Other Charts of This Song",
+        };
+
         public static string FormatName(string gameFormat) => (gameFormat ?? "").ToLowerInvariant() switch
         {
             "" => "",

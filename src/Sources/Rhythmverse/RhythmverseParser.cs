@@ -117,6 +117,10 @@ namespace YargSongBrowser.Sources.Rhythmverse
                 Rating = Str(d, "rating").ToLowerInvariant(),
                 SizeBytes = Long(f, "size"),
                 Downloads = Long(f, "downloads") ?? Long(d, "downloads"),
+                Thanks = Long(f, "thanks"),
+                AllDifficulties = AllDifficulties(f),
+                AudioType = Str(f, "audio_type").ToLowerInvariant(),
+                OtherCharts = Long(d, "versions_all"),
                 Uploader = FirstNonEmpty(Name(f["user"]), Name(f["author"])),
                 // record_updated is usually 0000-00-00; upload_date is the real one.
                 Uploaded = Dated(Str(f, "upload_date")) ?? Dated(Str(f, "release_date")) ?? Str(f, "record_created"),
@@ -139,6 +143,28 @@ namespace YargSongBrowser.Sources.Rhythmverse
                 if (value.HasValue) song.Difficulties[property.Name.Substring(5)] = (int) value.Value;
             }
             return song;
+        }
+
+        /// <summary>
+        /// From the file's <c>difficulties</c> (per part, which of e/m/h/x exist): true if every charted part has all
+        /// four, false if any has fewer; else from <c>has_reductions</c> (1: easier difficulties were charted).
+        /// </summary>
+        private static bool? AllDifficulties(JObject f)
+        {
+            if (f["difficulties"] is JObject parts)
+            {
+                bool any = false, all = true;
+                foreach (var part in parts.Properties())
+                {
+                    if (!(part.Value is JObject levels) || !levels.HasValues) continue; // not charted
+                    any = true;
+                    foreach (var level in new[] { "e", "m", "h", "x" })
+                        if (Coerce(levels[level]) != 1) all = false;
+                }
+                if (any) return all;
+            }
+            long? reductions = Coerce(f["has_reductions"]);
+            return reductions == 1 ? true : (bool?) null;
         }
 
         // ------------------------------------------------------------ coercion

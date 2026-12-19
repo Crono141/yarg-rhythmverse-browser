@@ -113,3 +113,20 @@ dotnet run --project tools/SongQuery -- dictionary
 ```
 
 `--save file.json` writes the raw response (for a new test fixture) and skips the cache.
+
+## Chart quality (checked 2026-12-19)
+
+There's no star rating for charts. What each file does carry:
+
+| Field | Meaning | Used |
+|---|---|---|
+| `thanks` | players' thanks (likes) for this file; 0 to a few hundred | rows ("15 Thanks"), sidebar, best chart first |
+| `downloads` | downloads of this file | sidebar, best chart first; Most Downloaded sorts the whole catalog |
+| `difficulties` | per part, which of `e`/`m`/`h`/`x` exist; `{}` or `[]` when not charted | "All Difficulties" or "Expert Only" |
+| `has_reductions` | 1 when easier difficulties were charted | fallback for the above |
+| `audio_type` | `full` (multitrack), `partial`, `single`, `karaoke` | "Multitrack" |
+| `data.versions_all` | how many other charts of the same song exist | "3 Other Charts of This Song" |
+| `game_completeness` | per format, not per chart: every `ch` file is 60, every `rb3xbox` 100 (the dictionary's `gameformats.<fmt>.completeness`) | no |
+| `completeness` | 1 to 6, meaning undocumented | no |
+
+Sorting by `thanks` (or `file_thanks`) isn't supported: the list comes back in no clear order. So "most thanked" can only order charts the browser has loaded: between charts of the same song it lists formats YARG can always play first, then the most thanked, then the most downloaded (`SongOrder.BetterChartFirst`).
