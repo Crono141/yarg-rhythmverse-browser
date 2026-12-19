@@ -12,10 +12,12 @@ The YARC Launcher removes BepInEx and the plugin whenever it updates YARG, so th
 
 ## Tested YARG versions
 
+Nightly is the main target; stable is kept working from the same DLL while that stays cheap.
+
 | YARG | Builds | Hook audit | In game |
 |---|---|---|---|
-| v0.15.0 (stable) | yes | 39/39 | not yet |
 | b4507 (nightly) | yes | 39/39 | not yet |
+| v0.15.0 (stable) | yes | 39/39 | not yet |
 
 ## Build
 
@@ -39,6 +41,7 @@ dotnet run --project tools/HookAudit -- "<YARG folder>/YARG_Data/Managed"
 - `src/Game/`: everything that touches YARG. `HookTargets.cs` lists every YARG internal used; `HookChecker.cs` checks them; `YargProbe.cs` reads YARG's public state.
 - `tools/HookAudit/`: the offline hook check.
 - `docs/HOOKS.md`: YARG's hook points and how they differ between versions. `docs/INSTALL.md`: installing.
+- `docs/TEXT-INPUT.md`: the on-screen keyboard for guitar, gamepad and drums. `docs/LIBRARY.md`: where downloads go, single-folder scans, CON files.
 - `reference/`: prior-art repos cloned for reading (git-ignored).
 
 ## Built on the work of

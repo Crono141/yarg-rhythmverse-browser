@@ -2,13 +2,13 @@
 
 The plugin runs inside YARG through **BepInEx 5** (the Mono build, not IL2CPP). YARG itself isn't changed: BepInEx sits next to it in the install folder and loads the plugin at startup.
 
-Tested builds so far: the plugin compiles against YARG **v0.15.0** (stable) and nightly **b4507**, and finds every YARG internal it needs in both. In-game testing on Linux is the Phase 0 check below.
+**Nightly is the main target.** The plugin compiles against nightly **b4507** and stable **v0.15.0**, and finds every YARG internal it needs in both. Test on a nightly first: in the YARC Launcher, install the newest nightly alongside stable. In-game testing on Linux is the Phase 0 check below.
 
 There is no installer script yet (planned for Phase 5), so these steps are by hand.
 
 ## 1. Find the YARG install folder
 
-The YARC Launcher keeps each YARG version in `<download location>/YARG Installs/<id>/installation`, with the version name in `<id>/tag.txt` (stable versions look like `v0.15.0`, nightlies like `b4507`).
+The YARC Launcher keeps each YARG version in `<download location>/YARG Installs/<id>/installation`, with the version name in `<id>/tag.txt` (nightlies look like `b4507`, stable versions like `v0.15.0`).
 
 | OS | Default location |
 |---|---|

@@ -10,6 +10,8 @@ Everything this plugin reads, patches or clones inside YARG, where it lives, and
 | Nightly **b4507** | (YARG-BleedingEdge, binaries only) | `YARG_b4507-Windows-x64.zip`, `YARG_Data/Managed` |
 | Dev branch | YARG `8488e9ca` (2026-12-19), YARG.Core `143cf57` | none |
 
+**Nightly is the main target** (Crono141's call, 2026-12-19): it has `RuntimeNavigatable` and `Navigator.PushTextInputScheme`, which make the browse page and the on-screen keyboard easier, and nightly players get YARG's newest fixes. Stable keeps building from the same DLL for as long as that costs little. Test on nightly first.
+
 For both binaries, the plugin builds and `tools/HookAudit` finds all 39 targets in `src/Game/HookTargets.cs`. Facts marked *dev* come from the dev source; nightlies track dev, so they usually hold for b4507 too. Line numbers drift, so this file names files and members, not lines.
 
 Prior art read for this: YargNetplay (`src/Game`, `src/UI`, MIT) and YARG-Setlist-Bridge (`src`, Unlicense), cloned in `reference/`.
@@ -27,7 +29,7 @@ It prints every target as `ok` or `MISSING` and exits 1 if any is missing. In ga
 - **Two ways to fail soft.** Code that names YARG types directly keeps them in `[MethodImpl(NoInlining)]` methods (`src/Game/YargProbe.cs`), so a renamed member throws a catchable `MissingMethodException` or `TypeLoadException` at the call site instead of breaking the caller (Setlist-Bridge's pattern). Private members and patch targets are looked up by string, listed once in `HookTargets.cs`, and checked before use.
 - **Prefer public API and polling over patches.** Setlist-Bridge does everything by polling public members; YargNetplay patches only where nothing else works. Each Harmony patch here needs a reason recorded in this file.
 - **Main thread only** for anything that touches YARG or Unity objects. Network and file work runs on the thread pool (`Task.Run` or `UniTask.RunOnThreadPool`), and results come back to the main thread (`UniTask.SwitchToMainThread`, or a queue that `Update` drains).
-- **One DLL for stable and nightly, if possible.** YargNetplay builds one DLL per YARG channel with compile constants (`YARG_PROFILES_MENU`, `YARG_STATIC_SETLIST`), detected by searching `Assembly-CSharp.dll` for a string. This plugin targets `netstandard2.1` like Setlist-Bridge and, where stable and nightly differ, picks by type name at runtime, so one DLL serves both. Fall back to per-channel builds only if runtime detection gets unworkable.
+- **One DLL for nightly and stable, if possible.** YargNetplay builds one DLL per YARG channel with compile constants (`YARG_PROFILES_MENU`, `YARG_STATIC_SETLIST`), detected by searching `Assembly-CSharp.dll` for a string. This plugin targets `netstandard2.1` like Setlist-Bridge and, where stable and nightly differ, picks by type name at runtime, so one DLL serves both. Fall back to per-channel builds only if runtime detection gets unworkable.
 - YargNetplay compiles `net472` against the game's own `mscorlib` (for `Span<T>`, which YARG.Core uses). The `netstandard2.1` reference pack already has `Span<T>`, and the build against v0.15.0 and b4507 passes, so we don't need that. Revisit if a YARG.Core signature with `Span<T>` fails to bind.
 
 ## Startup and scenes
@@ -104,7 +106,7 @@ Controller, guitar, drums and keyboard all arrive as **`MenuAction`**s (`YARG.Co
 - **YARG has no on-screen keyboard.** Nothing under `Assets/Script/Menu` provides one (searched both versions). The music library's search (`SongSearchingField`) is a plain `TMP_InputField`.
 - While a text field is focused, menu navigation is blocked: stable through a `TextFieldNavigationDisabler` component (pushes an empty scheme), dev inside `Navigator` itself (unless a scheme was pushed with `PushTextInputScheme`).
 - Simplest text prompt: **`DialogManager.Instance.ShowRenameDialog(title, Action<string>)`** returns a `RenameDialog`; its private `_inputField` (`TMP_InputField`) can be prefilled (YargNetplay `NetplayDialogs.ShowTextInput`).
-- With only a controller: on Bazzite or SteamOS in Game Mode, Steam's own keyboard (Steam + X) types into the focused field. Otherwise Phase 4 needs its own picker, e.g. letter-by-letter with Up/Down, or a short list of recent searches and artist initials.
+- With only a controller: the plugin brings its own on-screen keyboard, a 3x3 grid driven by strum and frets, d-pad, or drum pads and cymbals. Design in **`docs/TEXT-INPUT.md`**, including which menu actions each instrument sends by default. (On Bazzite or SteamOS in Game Mode, Steam's own keyboard, Steam + X, also types into a focused field.)
 
 ## Song library: `SongContainer`
 
@@ -138,19 +140,10 @@ The handoff doc lists `SongsByGuid`; it is nightly only. Use `SongsByHash` for "
 
 **Open question answered: CONs can't go through YargNetplay's add.** Its add takes `.sng` only, and its README says CON transfer isn't supported. Rock Band entries come from `PackedRBCONEntry.Create(in RBScanParameters, …)`, and `RBScanParameters` is an internal struct filled from parsed `songs.dta` data, so building them by reflection would mean porting much of YARG.Core's CON scan. Loose folders (`UnpackedIniEntry.ProcessNewEntry`) need YARG.Core's internal `FileCollection`, so the same goes for them.
 
-**Recommended for Phase 3 (to verify in game):** let YARG.Core scan only the plugin's folder:
-
-```csharp
-// public static, public types: YARG.Core.Song.Cache.CacheHandler
-SongCache ours = CacheHandler.RunScan(tryQuickScan, ourCachePath, ourBadSongsPath, fullDirectoryPlaylists: false,
-                                      new List<string> { rhythmverseFolder });
-```
-
-with the cache and bad-songs files in the plugin's own folder, **never `songcache.bin`**. That uses YARG's own scanner for every format it reads (CON, loose folders, `.sng`) and needs no reflection. Feed `ours.Entries` into the `SortEntries` prefix as above. At startup, `tryQuickScan: true` reloads the plugin's own cache, which fixes the restart problem above. After a download, run it with `false` on the thread pool. Caveats:
+**Use YARG.Core's scanner on just the plugin's folder instead.** `CacheHandler.RunScan(tryQuickScan, cachePath, badSongsPath, fullDirectoryPlaylists, baseDirectories)` is public, scans only the folders it's given, and handles every format YARG reads (CON, loose folders, `.sng`) with no reflection. With the plugin's own cache and bad-songs paths it never touches `songcache.bin`. **Tested** outside the game with nightly b4507's `YARG.Core.Package.dll`: a full scan of a test folder took 125 ms, a quick reload from the plugin's cache 73 ms, and a broken chart showed up in the plugin's bad-songs file. Not yet tried with a real CON file. The plan, persistence across restarts and the CON findings are in **`docs/LIBRARY.md`**. Caveats:
 
 - `CacheHandler` keeps static state (`_progress`, `GlobalAudioHandler.LogMixerStatus`). Never run it while YARG's own `RunRefresh` is running.
-- A full scan of the plugin's folder costs time proportional to that folder, not to the whole library.
-- Still add the folder to `SettingsManager.Settings.SongFolders` and call `SettingsManager.SaveSettings()`, so the songs stay in YARG's library after a full rescan even if the plugin is removed. The prefix's skip-if-present rule then keeps duplicates out.
+- A scan costs time proportional to the folders scanned, not to the whole library.
 
 Fallback when injection fails: `SongContainer.RunRefresh(false, new LoadingContext())`, a full rescan behind the loading screen.
 
@@ -168,7 +161,7 @@ Fallback when injection fails: `SongContainer.RunRefresh(false, new LoadingConte
 | `PathHelper.SetlistPath` | `<launcher download location>/Setlists` (official setlists, from the `-download-location` argument), always scanned | same |
 | YargNetplay received songs | `Application.persistentDataPath/NetplaySongs` (shared by stable and nightly) | `ReceivedSongs.Initialize` |
 
-Default download folder (Phase 2 decision): `Application.persistentDataPath/Rhythmverse`, the root above the channel folders, so stable and nightly share one download folder, as YargNetplay does. `PathHelper.PersistentDataPath/Rhythmverse` would give each channel its own.
+Default download folder (Crono141's call): `<YARG's first song folder>/Rhythmverse`, inside a library YARG already scans, so downloads are permanent library songs. Details in `docs/LIBRARY.md`.
 
 ## Toasts and dialogs
 
@@ -196,8 +189,9 @@ Harmony patches planned so far, each with its reason:
 
 ## Open questions from the handoff, status
 
-- **Can YargNetplay's in-memory add take a CON?** No, `.sng` only. Use a plugin-folder `CacheHandler.RunScan` instead (above); verify in Phase 3.
-- **Does YARG have an on-screen keyboard?** No. Use `ShowRenameDialog` with a keyboard or Steam's keyboard; a controller picker is Phase 4 work.
+- **Can YargNetplay's in-memory add take a CON?** No, `.sng` only. A single-folder `CacheHandler.RunScan` handles CONs and everything else (tested outside the game; see `docs/LIBRARY.md`).
+- **Does YARG have an on-screen keyboard?** No. The plugin gets its own: `docs/TEXT-INPUT.md`.
+- **Will encrypted CONs play?** No. YARG accepts only unencrypted moggs (`0x0A`, or YARG's `0xF0`) and leaves other songs out of the library. The plugin flags them after download. Nautilus isn't needed and doesn't run headless on Linux (`docs/LIBRARY.md`).
 - Still open: `sort_by` values, whether `rv` zips need anything YARG can't read, and the developer token.
 - New: what `Localize.Key` returns for an unknown key, for help-bar labels (Phase 4).
 - New: prefab child paths on Crono141's exact build, from a hierarchy dump (Phase 4).
