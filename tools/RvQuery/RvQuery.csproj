@@ -12,10 +12,12 @@
 
   <ItemGroup>
     <Compile Include="..\..\src\Rhythmverse\*.cs" Link="src\Rhythmverse\%(Filename)%(Extension)" />
+    <Compile Include="..\..\src\Downloads\*.cs" Link="src\Downloads\%(Filename)%(Extension)" />
   </ItemGroup>
 
   <ItemGroup>
     <PackageReference Include="Newtonsoft.Json" Version="13.0.3" />
+    <PackageReference Include="SharpCompress" Version="0.50.12" />
   </ItemGroup>
 
 </Project>
