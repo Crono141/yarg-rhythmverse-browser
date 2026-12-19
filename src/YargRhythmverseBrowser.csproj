@@ -1,0 +1,75 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    A BepInEx 5 plugin loaded into YARG's own Mono runtime. It compiles against the assemblies of an installed
+    YARG, not YARG's source: those are what the plugin meets at runtime, and it keeps this repo buildable without
+    Unity. None of those assemblies are copied to the output or committed (every reference is Private=false).
+    Build setup adapted from YARG-Setlist-Bridge (https://github.com/d4g/YARG-Setlist-Bridge, Unlicense).
+  -->
+
+  <PropertyGroup>
+    <TargetFramework>netstandard2.1</TargetFramework>
+    <AssemblyName>YargRhythmverseBrowser</AssemblyName>
+    <RootNamespace>YargRhythmverseBrowser</RootNamespace>
+    <LangVersion>10.0</LangVersion>
+    <Nullable>disable</Nullable>
+    <Version>0.0.1</Version>
+
+    <PluginGuid>dev.yargrhythmversebrowser</PluginGuid>
+    <PluginName>YARG Rhythmverse Browser</PluginName>
+
+    <RestoreAdditionalProjectSources Condition="'$(BepInExCoreDir)' == ''">https://nuget.bepinex.dev/v3/index.json</RestoreAdditionalProjectSources>
+    <GenerateDocumentationFile>false</GenerateDocumentationFile>
+    <CopyLocalLockFileAssemblies>false</CopyLocalLockFileAssemblies>
+    <!-- Unity's assemblies were built against newer facade versions than the netstandard2.1 reference pack;
+         at runtime Mono supplies its own, so the mismatch is only noise. -->
+    <MSBuildWarningsAsMessages>MSB3277</MSBuildWarningsAsMessages>
+  </PropertyGroup>
+
+  <!-- BepInEx and HarmonyX come from BepInEx's NuGet feed by default. Set BepInExCoreDir (in local.props or with
+       -p:BepInExCoreDir=...) to a BepInEx/core folder, such as the one in your YARG install, to build without that
+       feed. -->
+  <ItemGroup Condition="'$(BepInExCoreDir)' == ''">
+    <PackageReference Include="BepInEx.Core" Version="5.4.21" PrivateAssets="all" />
+  </ItemGroup>
+  <ItemGroup Condition="'$(BepInExCoreDir)' != ''">
+    <Reference Include="BepInEx" HintPath="$(BepInExCoreDir)/BepInEx.dll" Private="false" />
+    <Reference Include="0Harmony" HintPath="$(BepInExCoreDir)/0Harmony.dll" Private="false" />
+  </ItemGroup>
+
+  <!-- MyPluginInfo (the constants [BepInPlugin] needs) from the properties above. -->
+  <Target Name="GeneratePluginInfo" BeforeTargets="CoreCompile">
+    <PropertyGroup>
+      <PluginInfoFile>$(IntermediateOutputPath)MyPluginInfo.g.cs</PluginInfoFile>
+    </PropertyGroup>
+    <WriteLinesToFile File="$(PluginInfoFile)" Overwrite="true" WriteOnlyWhenDifferent="true"
+                      Lines="namespace $(RootNamespace) { internal static class MyPluginInfo { public const string PLUGIN_GUID = &quot;$(PluginGuid)&quot;%3B public const string PLUGIN_NAME = &quot;$(PluginName)&quot;%3B public const string PLUGIN_VERSION = &quot;$(Version)&quot;%3B } }" />
+    <ItemGroup>
+      <Compile Include="$(PluginInfoFile)" />
+      <FileWrites Include="$(PluginInfoFile)" />
+    </ItemGroup>
+  </Target>
+
+  <!-- YargManagedDir comes from local.props (or -p:YargManagedDir=...). -->
+  <Target Name="CheckYargManagedDir" BeforeTargets="ResolveAssemblyReferences">
+    <Error Condition="'$(YargManagedDir)' == '' Or !Exists('$(YargManagedDir)/Assembly-CSharp.dll')"
+           Text="YargManagedDir must point at an installed YARG's YARG_Data/Managed folder. Copy local.props.example to local.props and set it. Current value: '$(YargManagedDir)'" />
+  </Target>
+
+  <ItemGroup>
+    <Reference Include="Assembly-CSharp" HintPath="$(YargManagedDir)/Assembly-CSharp.dll" Private="false" />
+    <Reference Include="Assembly-CSharp-firstpass" HintPath="$(YargManagedDir)/Assembly-CSharp-firstpass.dll" Private="false" />
+    <Reference Include="YARG.Core.Package" HintPath="$(YargManagedDir)/YARG.Core.Package.dll" Private="false" />
+    <Reference Include="UnityEngine" HintPath="$(YargManagedDir)/UnityEngine.dll" Private="false" />
+    <Reference Include="UnityEngine.CoreModule" HintPath="$(YargManagedDir)/UnityEngine.CoreModule.dll" Private="false" />
+    <Reference Include="UniTask" HintPath="$(YargManagedDir)/UniTask.dll" Private="false" />
+  </ItemGroup>
+
+  <Target Name="DeployToYarg" AfterTargets="Build" Condition="'$(YargInstallDir)' != ''">
+    <Error Condition="!Exists('$(YargInstallDir)/BepInEx')"
+           Text="YargInstallDir is set but has no BepInEx folder. Install BepInEx 5 into '$(YargInstallDir)' first (docs/INSTALL.md), or clear YargInstallDir." />
+    <Copy SourceFiles="$(TargetPath)" DestinationFolder="$(YargInstallDir)/BepInEx/plugins/YargRhythmverseBrowser" />
+    <Message Importance="high" Text="Deployed $(TargetFileName) to $(YargInstallDir)/BepInEx/plugins/YargRhythmverseBrowser" />
+  </Target>
+
+</Project>

@@ -1,0 +1,5 @@
+<Project>
+  <!-- Machine-specific paths (where YARG is installed) live in local.props, which is not committed.
+       Copy local.props.example to local.props and edit it. Pattern from YARG-Setlist-Bridge. -->
+  <Import Project="$(MSBuildThisFileDirectory)local.props" Condition="Exists('$(MSBuildThisFileDirectory)local.props')" />
+</Project>

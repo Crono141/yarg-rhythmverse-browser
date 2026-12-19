@@ -1,0 +1,19 @@
+<Project>
+  <PropertyGroup>
+    <!-- The YARG_Data/Managed folder of the YARG install you build against and run.
+         Linux (YARC Launcher):  ~/.local/share/YARC/YARG Installs/<id>/installation/YARG_Data/Managed
+         Windows (YARC Launcher): %LOCALAPPDATA%\YARC\YARG Installs\<id>\installation\YARG_Data\Managed
+         The launcher's download location can be changed in its settings, so check there if neither exists.
+         MSBuild does not expand ~ ; write the full path. -->
+    <YargManagedDir>/home/you/.local/share/YARC/YARG Installs/your-install-id/installation/YARG_Data/Managed</YargManagedDir>
+
+    <!-- Optional: the YARG install folder (the one holding YARG.x86_64 or YARG.exe). When set, every build copies the
+         plugin into $(YargInstallDir)/BepInEx/plugins/YargRhythmverseBrowser/. BepInEx must already be installed
+         there (see docs/INSTALL.md). Leave empty to only build. -->
+    <YargInstallDir></YargInstallDir>
+
+    <!-- Optional: a BepInEx/core folder to compile against instead of BepInEx's NuGet feed (nuget.bepinex.dev), for
+         building offline. Usually $(YargInstallDir)/BepInEx/core once BepInEx is installed there. -->
+    <BepInExCoreDir></BepInExCoreDir>
+  </PropertyGroup>
+</Project>
