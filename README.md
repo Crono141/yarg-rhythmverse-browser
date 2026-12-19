@@ -1,1 +1,61 @@
-# yarg-rhythmverse-browser
+# YARG Rhythmverse Browser
+
+A BepInEx 5 plugin for [YARG](https://github.com/YARC-Official/YARG) that will add a **Browse Rhythmverse** screen to YARG's own menus: search, filter and sort [Rhythmverse](https://rhythmverse.co)'s YARG-compatible songs, download them into a songs folder, and play them without leaving the game, with a guitar, drums or a keyboard.
+
+**Status: Phase 0.** The plugin loads into YARG, logs YARG's version and library size, and checks the YARG internals later phases will use. It doesn't talk to Rhythmverse yet.
+
+## Install
+
+See [docs/INSTALL.md](docs/INSTALL.md) (Linux and Windows). In short: install BepInEx 5.4.23.6 into the YARG folder, put `YargRhythmverseBrowser.dll` in `BepInEx/plugins/YargRhythmverseBrowser/`, and on Linux start YARG through `run_bepinex.sh`.
+
+The YARC Launcher removes BepInEx and the plugin whenever it updates YARG, so they have to be installed again after each update.
+
+## Tested YARG versions
+
+| YARG | Builds | Hook audit | In game |
+|---|---|---|---|
+| v0.15.0 (stable) | yes | 39/39 | not yet |
+| b4507 (nightly) | yes | 39/39 | not yet |
+
+## Build
+
+```bash
+cp local.props.example local.props   # then set YargManagedDir to <YARG folder>/YARG_Data/Managed
+```
+
+```bash
+dotnet build src -c Release
+```
+
+Check a YARG install for every internal the plugin uses, without running it:
+
+```bash
+dotnet run --project tools/HookAudit -- "<YARG folder>/YARG_Data/Managed"
+```
+
+## Layout
+
+- `src/Plugin.cs`: BepInEx entry point and startup checks.
+- `src/Game/`: everything that touches YARG. `HookTargets.cs` lists every YARG internal used; `HookChecker.cs` checks them; `YargProbe.cs` reads YARG's public state.
+- `tools/HookAudit/`: the offline hook check.
+- `docs/HOOKS.md`: YARG's hook points and how they differ between versions. `docs/INSTALL.md`: installing.
+- `reference/`: prior-art repos cloned for reading (git-ignored).
+
+## Built on the work of
+
+- [YARG](https://github.com/YARC-Official/YARG) by YARC (LGPL-3.0): the game this extends. The plugin doesn't change or redistribute it.
+- [BepInEx](https://github.com/BepInEx/BepInEx) and [HarmonyX](https://github.com/BepInEx/HarmonyX): the mod loader and patching library.
+- [YargNetplay](https://github.com/Johnnycyan/YargNetplay) by Johnnycyan (MIT): the template for the in-game half: pages cloned from YARG's own menus, the main-menu entry, adding songs to the library without a rescan, toasts, installers.
+- [YARG-Setlist-Bridge](https://github.com/d4g/YARG-Setlist-Bridge) (Unlicense): building against an installed YARG, and switching features off when YARG's internals change.
+- [YARGLE](https://github.com/djrobson5/YARGLE) by djrobson5 (MIT): the reference for the Rhythmverse client, downloads, duplicates and CON reading.
+- [LemmeGetThatSong](https://github.com/shawkin6cbu/LemmeGetThatSong) (MIT): container detection by magic bytes, CON unpacking, Rhythmverse and Encore search.
+- [YASS](https://github.com/DevPrice/YASS) by DevPrice (Unlicense): reading `songcache.bin` and YARG's data paths.
+- [Bridge](https://github.com/Geomitron/Bridge) by Geomitron (GPL-3.0): reference only, for the Chorus Encore API.
+- [yarg-browser](https://github.com/pboutin/yarg-browser) by pboutin (no license): reference only, for request shapes.
+- [Rhythmverse](https://rhythmverse.co) and its chart authors, whose work this browses. The browser will show each song's charter and link to its Rhythmverse page.
+
+[THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) lists which files started from another project's code.
+
+## License
+
+MIT, see [LICENSE](LICENSE).

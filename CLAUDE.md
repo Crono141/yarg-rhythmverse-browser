@@ -1,0 +1,27 @@
+# YARG Rhythmverse Browser
+
+BepInEx 5 plugin (`netstandard2.1`) that adds a Rhythmverse browser to YARG's menus. The plan, phases and Rhythmverse API notes are in the handoff doc ("YARG Rhythmverse Browser — Claude Code handoff"); `docs/HOOKS.md` has YARG's hook points. Read both before writing UI or hook code.
+
+## Build and check
+
+```bash
+dotnet build src -c Release                                          # needs local.props (copy local.props.example)
+dotnet run --project tools/HookAudit -- "<YARG>/YARG_Data/Managed"   # every YARG internal used, offline
+```
+
+- The build compiles against an installed YARG's `YARG_Data/Managed`, never YARG's source. Never commit those DLLs; every reference is `Private="false"`.
+- `BepInExCoreDir` builds without `nuget.bepinex.dev` (point it at a `BepInEx/core` folder).
+- There's no YARG in CI or the cloud sandbox: in-game behavior is checked by Crono141 at each phase's check.
+
+## Ground rules (from the handoff)
+
+- Never modify YARG's files or install folder, except BepInEx and the plugin's own folder.
+- Only make Rhythmverse requests a player action triggers. No crawling, no pre-fetching beyond the next page. Normal browser User-Agent; one list request and two downloads at a time.
+- Every network and file call is async and off Unity's main thread; touch YARG and UI only on the main thread.
+- Every YARG internal used goes in `src/Game/HookTargets.cs` and `docs/HOOKS.md`. Reflection lookups and Harmony patches check their target first and fail soft: a missing target switches its feature off and is logged.
+- YARG-facing code that names YARG types directly sits in `NoInlining` methods (`src/Game/YargProbe.cs` pattern).
+- `src/Rhythmverse/` and `src/Downloads/` stay free of Unity and YARG references so they can be tested outside the game.
+- A file that starts from another project's code gets a header comment naming the source repo and file, and `THIRD_PARTY_NOTICES.md` is updated in the same commit.
+- Commit at the end of each checklist item. Don't start a phase before Crono141 has passed the previous phase's check.
+- Crono141 runs Linux (CachyOS, Bazzite): test paths and scripts on Linux first; keep Windows working.
+- `reference/` holds cloned prior-art repos (YARG, YargNetplay, YARG-Setlist-Bridge, YARGLE). It's git-ignored; read it, don't build it.

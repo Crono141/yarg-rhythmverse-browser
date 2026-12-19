@@ -1,0 +1,166 @@
+# Installing YARG Rhythmverse Browser
+
+The plugin runs inside YARG through **BepInEx 5** (the Mono build, not IL2CPP). YARG itself isn't changed: BepInEx sits next to it in the install folder and loads the plugin at startup.
+
+Tested builds so far: the plugin compiles against YARG **v0.15.0** (stable) and nightly **b4507**, and finds every YARG internal it needs in both. In-game testing on Linux is the Phase 0 check below.
+
+There is no installer script yet (planned for Phase 5), so these steps are by hand.
+
+## 1. Find the YARG install folder
+
+The YARC Launcher keeps each YARG version in `<download location>/YARG Installs/<id>/installation`, with the version name in `<id>/tag.txt` (stable versions look like `v0.15.0`, nightlies like `b4507`).
+
+| OS | Default location |
+|---|---|
+| Linux | `~/.local/share/YARC/YARG Installs/<id>/installation` (sometimes `~/.config/YARC/...`) |
+| Windows | `%LOCALAPPDATA%\YARC\YARG Installs\<id>\installation` |
+
+If it isn't there, the launcher's download location was changed: it's `download_location` in the launcher's `Launcher/settings.json` (in `~/.local/share/YARC` on Linux, `%LOCALAPPDATA%\YARC` on Windows). On Linux, list the installs and their versions with:
+
+```bash
+for d in ~/.local/share/YARC/"YARG Installs"/*/; do echo "$(cat "$d/tag.txt" 2>/dev/null)  $d"; done
+```
+
+The folder you want holds `YARG.x86_64` (Linux) or `YARG.exe` (Windows). Below it's called the YARG folder.
+
+## 2. Install BepInEx 5 (once per YARG install)
+
+Use BepInEx **5.4.23.6**, the version YargNetplay pins and tests on YARG. Releases: <https://github.com/BepInEx/BepInEx/releases/tag/v5.4.23.6>.
+
+### Linux (native YARG, CachyOS, Bazzite and others)
+
+Run these from the YARG folder:
+
+```bash
+cd "$HOME/.local/share/YARC/YARG Installs/<id>/installation"
+```
+
+```bash
+curl -fLO https://github.com/BepInEx/BepInEx/releases/download/v5.4.23.6/BepInEx_linux_x64_5.4.23.6.zip
+```
+
+```bash
+echo "f8ac87a97fb1ef85451c04ace1fddb7dd7eb0b079c179b989d6bc462c98bd365  BepInEx_linux_x64_5.4.23.6.zip" | sha256sum -c
+```
+
+```bash
+unzip -o BepInEx_linux_x64_5.4.23.6.zip && rm BepInEx_linux_x64_5.4.23.6.zip
+```
+
+This adds `BepInEx/`, `run_bepinex.sh` and `libdoorstop.so`. Point `run_bepinex.sh` at YARG and make both executable:
+
+```bash
+sed -i 's/^executable_name=.*/executable_name="YARG.x86_64"/' run_bepinex.sh && chmod +x run_bepinex.sh YARG.x86_64
+```
+
+**On Linux, BepInEx only loads when YARG is started through `run_bepinex.sh`.** The YARC Launcher's Play button starts YARG without it. Start YARG once this way so BepInEx creates its folders, then quit:
+
+```bash
+./run_bepinex.sh
+```
+
+`BepInEx/plugins/`, `BepInEx/config/` and `BepInEx/LogOutput.log` should now exist.
+
+Optional, a menu entry that starts YARG with BepInEx (adjust the path):
+
+```bash
+cat > ~/.local/share/applications/yarg-bepinex.desktop <<EOF
+[Desktop Entry]
+Type=Application
+Name=YARG (BepInEx)
+Exec="$PWD/run_bepinex.sh"
+Path=$PWD
+Icon=applications-games
+Terminal=false
+Categories=Game;
+EOF
+```
+
+On Bazzite or SteamOS Game Mode, add `run_bepinex.sh` to Steam as a non-Steam game instead, so it starts from Game Mode.
+
+### YARG.exe under Wine or Proton
+
+Use the Windows steps below, then start YARG with `WINEDLLOVERRIDES="winhttp=n,b"` (Steam or Lutris launch options: `WINEDLLOVERRIDES="winhttp=n,b" %command%`), so Wine loads BepInEx's `winhttp.dll`.
+
+### Windows
+
+1. Download `BepInEx_win_x64_5.4.23.6.zip` from the release page above. Its SHA-256 is `6c57a714a892efb4e9e1fef63d608a3391f30ec984031c465404e4ee381a0755` (check with `Get-FileHash .\BepInEx_win_x64_5.4.23.6.zip`).
+2. Extract it into the YARG folder, so `winhttp.dll` and `BepInEx\` sit next to `YARG.exe`.
+3. Start YARG once (the launcher's Play button works on Windows), then quit. `BepInEx\plugins\` should now exist.
+
+### Seeing the log
+
+The log is `BepInEx/LogOutput.log` in the YARG folder, rewritten at each start. To also get a live console window, set this in `BepInEx/config/BepInEx.cfg`:
+
+```ini
+[Logging.Console]
+Enabled = true
+```
+
+## 3. Install the plugin
+
+Until there are releases, build it (next section) or take a built `YargRhythmverseBrowser.dll`, and copy it to:
+
+```
+<YARG folder>/BepInEx/plugins/YargRhythmverseBrowser/YargRhythmverseBrowser.dll
+```
+
+Setting `YargInstallDir` in `local.props` makes every build copy it there.
+
+## 4. Build from source
+
+Needs the .NET SDK 8 or newer:
+
+- CachyOS / Arch: `sudo pacman -S dotnet-sdk`
+- Bazzite (immutable): install into your home folder with Microsoft's `dotnet-install.sh --channel 8.0`, or build inside a distrobox
+- Windows: the .NET SDK installer from Microsoft
+
+Then, in this repository:
+
+```bash
+cp local.props.example local.props
+```
+
+Edit `local.props`: set `YargManagedDir` to `<YARG folder>/YARG_Data/Managed` (a full path, no `~`), and optionally `YargInstallDir` to the YARG folder. Then:
+
+```bash
+dotnet build src -c Release
+```
+
+The DLL is `src/bin/Release/netstandard2.1/YargRhythmverseBrowser.dll`. The build downloads BepInEx's reference assemblies from `nuget.bepinex.dev`. To build without that, set `BepInExCoreDir` in `local.props` to `<YARG folder>/BepInEx/core`.
+
+To check that a YARG version still has everything the plugin uses, without starting it:
+
+```bash
+dotnet run --project tools/HookAudit -- "<YARG folder>/YARG_Data/Managed"
+```
+
+## 5. Check that it works (Phase 0)
+
+Start YARG (on Linux through `run_bepinex.sh`), wait for the main menu, then look in `BepInEx/LogOutput.log`:
+
+```bash
+grep "YARG Rhythmverse Browser" BepInEx/LogOutput.log
+```
+
+Expected, with your own numbers and paths:
+
+```
+[Info   :YARG Rhythmverse Browser] YARG Rhythmverse Browser 0.0.1 loaded.
+[Info   :YARG Rhythmverse Browser] YARG version: v0.15.0
+[Info   :YARG Rhythmverse Browser] Hook check: all 39 YARG targets found.
+[Info   :YARG Rhythmverse Browser] SongContainer.Count: 1234 songs in the library.
+[Info   :YARG Rhythmverse Browser] YARG data folder: /home/you/.config/unity3d/YARC/YARG/release
+[Info   :YARG Rhythmverse Browser] Song folders (1): /home/you/Songs
+```
+
+After a rescan in YARG's music library, a `Library changed: ...` line shows the new count. If the hook check lists missing targets, send the log: those are the YARG internals that moved in this version.
+
+## After a YARG update
+
+The YARC Launcher replaces the whole YARG folder when it updates YARG, which **removes BepInEx and the plugin**. Repeat steps 2 and 3 for the new install (the folder `<id>` may change too). An installer script that does this is planned for Phase 5.
+
+## Uninstall
+
+- The plugin: delete `BepInEx/plugins/YargRhythmverseBrowser/`.
+- BepInEx too, on Linux: delete `BepInEx/`, `run_bepinex.sh`, `libdoorstop.so` and `changelog.txt` from the YARG folder. On Windows: `BepInEx\`, `winhttp.dll`, `doorstop_config.ini`, `.doorstop_version` and `changelog.txt`. Or let the launcher reinstall YARG.
