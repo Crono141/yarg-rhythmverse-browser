@@ -31,8 +31,8 @@ namespace YargSongBrowser.UI
     /// selected song's actions, the search and its filters, and the download folder.
     ///
     /// Controller: Up/Down move, Green downloads the selected song, Yellow focuses the search box (the on-screen
-    /// keyboard plugin opens on it), Blue switches the sort, Orange cycles the instrument, Red goes back. Reaching the
-    /// end of the list loads the next page.
+    /// keyboard plugin opens on it), Blue switches the sort, Orange switches keys on and off (Full Band and Full Band +
+    /// Keys), Red goes back. Reaching the end of the list loads the next page.
     /// </summary>
     internal sealed class SongBrowserPage : MonoBehaviour
     {
@@ -51,11 +51,6 @@ namespace YargSongBrowser.UI
         private static readonly AccessTools.FieldRef<NavigatableBehaviour, bool> SelectOnClick =
             AccessTools.FieldRefAccess<NavigatableBehaviour, bool>("_selectOnClick");
 
-        private static readonly (SongSort Sort, string Label)[] Sorts =
-        {
-            (SongSort.MostDownloaded, "Most Downloaded"),
-            (SongSort.Newest, "Newest"),
-        };
 
         private GameObject _rowPrefab, _headerPrefab;
         private Transform _list;
@@ -192,18 +187,18 @@ namespace YargSongBrowser.UI
 
             instrumentRow.name = "Browse Instrument";
             instrumentRow.SetSiblingIndex(1);
-            SetOptionName(instrumentRow, "INSTRUMENT");
+            SetOptionName(instrumentRow, "PARTS");
             _instrumentDropdown = instrumentRow.GetComponentInChildren<TMP_Dropdown>(true);
             _instrumentDropdown.ClearOptions();
-            _instrumentDropdown.AddOptions(SongRow.Instruments.Select(i => i.Label).ToList());
-            _instrumentDropdown.onValueChanged.AddListener(OnInstrumentChosen);
+            _instrumentDropdown.AddOptions(BrowseOptions.Parts.Select(p => p.Label).ToList());
+            _instrumentDropdown.onValueChanged.AddListener(OnPartsChosen);
 
             sortRow.name = "Browse Sort";
             sortRow.SetSiblingIndex(2);
             SetOptionName(sortRow, "SORT BY");
             _sortDropdown = sortRow.GetComponentInChildren<TMP_Dropdown>(true);
             _sortDropdown.ClearOptions();
-            _sortDropdown.AddOptions(Sorts.Select(s => s.Label).ToList());
+            _sortDropdown.AddOptions(BrowseOptions.Sorts.Select(s => s.Label).ToList());
             _sortDropdown.onValueChanged.AddListener(OnSortChosen);
 
             toggleRow.name = "Browse Hide Cons";
@@ -329,7 +324,7 @@ namespace YargSongBrowser.UI
                     NavSchemes.Entry(MenuAction.Red, "Menu.Common.Back", Back),
                     NavSchemes.Entry(MenuAction.Yellow, "Menu.MusicLibrary.Search", FocusSearch),
                     NavSchemes.Entry(MenuAction.Blue, "Menu.Filters.SortedBy", NextSort),
-                    NavSchemes.Entry(MenuAction.Orange, "Menu.DifficultySelect.Instrument", NextInstrument),
+                    NavSchemes.Entry(MenuAction.Orange, "Enum.SortAttribute.Keys", ToggleKeys),
                 });
             }
             catch (Exception e)
@@ -337,8 +332,8 @@ namespace YargSongBrowser.UI
                 Plugin.Log.LogWarning($"Could not set the page's controller actions: {e.Message}");
             }
 
-            _instrumentDropdown.SetValueWithoutNotify(InstrumentIndex(Plugin.BrowseInstrument.Value));
-            _sortDropdown.SetValueWithoutNotify(Math.Max(0, Array.FindIndex(Sorts, s => s.Sort == Plugin.BrowseSort.Value)));
+            _instrumentDropdown.SetValueWithoutNotify(BrowseOptions.PartsIndex(Plugin.BrowseParts.Value));
+            _sortDropdown.SetValueWithoutNotify(BrowseOptions.SortIndex(Plugin.BrowseSort.Value));
             _hideConsToggle.SetIsOnWithoutNotify(Plugin.HideCons.Value);
             Results.HideCons = Plugin.HideCons.Value;
 
@@ -382,9 +377,7 @@ namespace YargSongBrowser.UI
                 return;
             }
             _lastSearchText = text;
-            var query = new SearchQuery { Text = text, Records = PageSize, Sort = Plugin.BrowseSort.Value };
-            string instrument = Plugin.BrowseInstrument.Value;
-            if (!string.IsNullOrEmpty(instrument)) query.Filter("instrument", instrument);
+            var query = BrowseOptions.Query(text, Plugin.BrowseSort.Value, Plugin.BrowseParts.Value, PageSize);
             _ = Results.SearchAsync(Services.Source, query);
         }
 
@@ -399,36 +392,30 @@ namespace YargSongBrowser.UI
             _searchField.ActivateInputField();
         }
 
-        private static int InstrumentIndex(string code)
+        private void OnPartsChosen(int index)
         {
-            for (int i = 0; i < SongRow.Instruments.Count; i++)
-                if ((SongRow.Instruments[i].Code ?? "") == (code ?? "")) return i;
-            return 0;
-        }
-
-        private void OnInstrumentChosen(int index)
-        {
-            index = Mathf.Clamp(index, 0, SongRow.Instruments.Count - 1);
-            Plugin.BrowseInstrument.Value = SongRow.Instruments[index].Code ?? "";
+            index = Mathf.Clamp(index, 0, BrowseOptions.Parts.Count - 1);
+            Plugin.BrowseParts.Value = BrowseOptions.Parts[index].Id;
             Search();
         }
 
-        private void NextInstrument()
+        /// <summary>Orange: the quick switch between Full Band and Full Band + Keys.</summary>
+        private void ToggleKeys()
         {
-            int next = (InstrumentIndex(Plugin.BrowseInstrument.Value) + 1) % SongRow.Instruments.Count;
-            _instrumentDropdown.SetValueWithoutNotify(next);
-            OnInstrumentChosen(next);
+            string next = BrowseOptions.ToggleKeys(Plugin.BrowseParts.Value);
+            _instrumentDropdown.SetValueWithoutNotify(BrowseOptions.PartsIndex(next));
+            OnPartsChosen(BrowseOptions.PartsIndex(next));
         }
 
         private void OnSortChosen(int index)
         {
-            Plugin.BrowseSort.Value = Sorts[Mathf.Clamp(index, 0, Sorts.Length - 1)].Sort;
+            Plugin.BrowseSort.Value = BrowseOptions.Sorts[Mathf.Clamp(index, 0, BrowseOptions.Sorts.Count - 1)].Sort;
             Search();
         }
 
         private void NextSort()
         {
-            int next = (Math.Max(0, Array.FindIndex(Sorts, s => s.Sort == Plugin.BrowseSort.Value)) + 1) % Sorts.Length;
+            int next = (BrowseOptions.SortIndex(Plugin.BrowseSort.Value) + 1) % BrowseOptions.Sorts.Count;
             _sortDropdown.SetValueWithoutNotify(next);
             OnSortChosen(next);
         }
@@ -475,7 +462,7 @@ namespace YargSongBrowser.UI
                 foreach (var row in _rows) _listGroup.AddNavigatable(row.View);
             }
 
-            string instrument = NullIfEmpty(Plugin.BrowseInstrument.Value);
+            string instrument = BrowseOptions.FindParts(Plugin.BrowseParts.Value).Single;
             for (int i = _rows.Count; i < visible.Count; i++)
                 _rows.Add(AddSongRow(visible[i], instrument));
             _footer = AddRow(null, OnFooterSelected, FooterConfirmed);
@@ -511,9 +498,8 @@ namespace YargSongBrowser.UI
             var parts = new List<string>();
             parts.Add(Results.Query != null && Results.Query.Text.Length > 0
                 ? $"Search \"{SongRow.Escape(Results.Query.Text)}\""
-                : Sorts.FirstOrDefault(s => s.Sort == Plugin.BrowseSort.Value).Label);
-            string instrument = SongRow.Instruments[InstrumentIndex(Plugin.BrowseInstrument.Value)].Label;
-            if (instrument != "Any") parts.Add(instrument);
+                : "Sorted by " + BrowseOptions.Sorts[BrowseOptions.SortIndex(Plugin.BrowseSort.Value)].Label);
+            parts.Add(BrowseOptions.FindParts(Plugin.BrowseParts.Value).Label);
             if (Results.TotalFiltered > 0) parts.Add($"{Results.TotalFiltered:N0} songs on {Services.Source.Name}");
             if (Results.HiddenCount > 0) parts.Add($"{Results.HiddenCount} CONs hidden");
             return $"<size=70%>{string.Join("  ·  ", parts)}</size>";
@@ -786,8 +772,6 @@ namespace YargSongBrowser.UI
                 if (this != null) _folderField.text = DownloadFolder.Current;
             }
         }
-
-        private static string NullIfEmpty(string s) => string.IsNullOrEmpty(s) ? null : s;
 
         // ------------------------------------------------------------ helpers
 

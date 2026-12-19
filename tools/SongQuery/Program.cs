@@ -12,7 +12,7 @@ namespace YargSongBrowser.Tools
     /// <summary>
     /// Song source queries and downloads from a terminal, through the plugin's own code (sources, queue, installer):
     ///   search [text] [--source rhythmverse] [--instrument drums] [--genre metal] [--author name] [--filter key=value]...
-    ///          [--sort newest|downloads] [--page N] [--records N] [--save file] [--no-cache]
+    ///          [--sort newest|downloads|title|artist|charter|length|year] [--asc|--desc] [--page N] [--records N] [--save file] [--no-cache]
     ///   download [text] [search options] --pick N | --id FILE_ID  [--to folder]
     ///   dictionary [--save file]   (Rhythmverse's filter labels)
     ///   filters [--save file]      (Rhythmverse's filter list)
@@ -135,7 +135,8 @@ namespace YargSongBrowser.Tools
                 Text = text,
                 Page = Int(options, "page", 1),
                 Records = Int(options, "records", 25),
-                Sort = options.TryGetValue("sort", out var sort) && sort.Last() == "downloads" ? SongSort.MostDownloaded : SongSort.Newest,
+                Sort = options.TryGetValue("sort", out var sort) ? ParseSort(sort.Last()) : SongSort.Newest,
+                Descending = options.ContainsKey("desc") ? true : options.ContainsKey("asc") ? false : (bool?) null,
             };
             foreach (var key in new[] { "instrument", "genre", "author" })
                 if (options.TryGetValue(key, out var values)) query.Filter(key, values.ToArray());
@@ -184,10 +185,21 @@ namespace YargSongBrowser.Tools
             Console.Error.WriteLine($"Saved the raw response to {path}");
         }
 
-        /// <summary>--name value pairs (repeatable) and bare words. Flags without a value: --no-cache.</summary>
+        private static SongSort ParseSort(string name) => name switch
+        {
+            "downloads" => SongSort.MostDownloaded,
+            "title" or "song" => SongSort.Title,
+            "artist" => SongSort.Artist,
+            "charter" => SongSort.Charter,
+            "length" or "duration" => SongSort.Length,
+            "year" or "release" => SongSort.ReleaseDate,
+            _ => SongSort.Newest,
+        };
+
+        /// <summary>--name value pairs (repeatable) and bare words. Flags without a value: --no-cache, --asc, --desc.</summary>
         private static Dictionary<string, List<string>> Parse(List<string> args, out List<string> words)
         {
-            var flags = new HashSet<string> { "no-cache" };
+            var flags = new HashSet<string> { "no-cache", "asc", "desc" };
             var options = new Dictionary<string, List<string>>();
             words = new List<string>();
             for (int i = 0; i < args.Count; i++)
@@ -204,7 +216,7 @@ namespace YargSongBrowser.Tools
         {
             Console.WriteLine("SongQuery: song source queries and downloads with the Song Browser plugin's own code.");
             Console.WriteLine("  search [text] [--source rhythmverse] [--instrument drums] [--genre metal] [--author name]");
-            Console.WriteLine("         [--filter key=value] [--sort newest|downloads] [--page N] [--records N]");
+            Console.WriteLine("         [--filter key=value] [--sort newest|downloads|title|artist|charter|length|year] [--asc|--desc] [--page N] [--records N]");
             Console.WriteLine("         [--save file.json] [--no-cache]");
             Console.WriteLine("  download [text] [search options] --pick N | --id FILE_ID  [--to folder]");
             Console.WriteLine("         (default folder: ~/YARG Songs/Downloads)");

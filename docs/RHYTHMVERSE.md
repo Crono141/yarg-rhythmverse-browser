@@ -25,14 +25,23 @@ Request fields: `sort[0][sort_by]`, `sort[0][sort_order]` (`DESC`/`ASC`), `data_
 
 ### Sorting
 
-| `sort_by` | Result |
-|---|---|
-| `update_date` | newest first (the default) |
-| `downloads` | most downloaded first (verified: 27555, 23373, 21009, ...) |
-| `title`, `artist` | **ignored**: both give the same unsorted order |
-| `artist_s` | changes the order, but not alphabetically |
+The site's own browse page offers these (its `<option value="field|ORDER">` list), and all work on the YARG list endpoint (checked live 2026-12-19, correcting an earlier note that title and artist were ignored):
 
-So the handoff's "sort by artist or title" can't come from the API today. Options: sort the fetched page on our side (only correct within a page), or wait for the official API.
+| `sort_by` | Result | Browser label (YARG's words) |
+|---|---|---|
+| `update_date` | last updated first (the default) | Date Added |
+| `downloads` | most downloaded first | Most Downloaded |
+| `title` | plain text order: titles starting with punctuation, then A-Z; non-Latin scripts last | Song |
+| `artist` | A-Z | Artist |
+| `author` | charter A-Z (names starting with symbols first) | Charter |
+| `length` | by `song_length`; endless setlists (32767 s) at the long end | Duration |
+| `release_date` | roughly by release year; not strict | Year |
+
+With `title` ascending, the first rows are files with no song data at all (`data: null` or `{}`); the parser leaves those out. Album, genre and source can't be sorted by; genre can be filtered.
+
+### Instrument filters
+
+`instrument[]=guitar&instrument[]=bass&instrument[]=drums&instrument[]=vocals` returns only files with **all** of those parts (checked on 100 rows: none lacked one). 41,831 files have the four; 16,073 also have keys. The site's own `fullband=1` checkbox gives 11,873 files, all of which have keys too, so it isn't "the four band parts". The browser's default, Full Band, is the four-part list; Full Band + Keys adds keys.
 
 ## Response
 

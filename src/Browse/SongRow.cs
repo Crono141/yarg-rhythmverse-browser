@@ -31,17 +31,6 @@ namespace YargSongBrowser.Browse
         public const string Warn = "#ffc060";
         public const string Bad = "#ff8080";
 
-        /// <summary>Instruments the browser filters by: (source filter code, label). Codes are Rhythmverse's for now.</summary>
-        public static readonly IReadOnlyList<(string Code, string Label)> Instruments = new[]
-        {
-            ((string) null, "Any"),
-            ("guitar", "Guitar"),
-            ("bass", "Bass"),
-            ("drums", "Drums"),
-            ("vocals", "Vocals"),
-            ("keys", "Keys"),
-        };
-
         /// <summary>One line: title, artist, then charter, format, length and the chosen instrument's difficulty.</summary>
         public static string Label(SongFile song, string instrument)
         {

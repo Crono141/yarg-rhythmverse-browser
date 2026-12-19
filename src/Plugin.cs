@@ -5,6 +5,7 @@ using BepInEx.Configuration;
 using BepInEx.Logging;
 using HarmonyLib;
 using UnityEngine;
+using YargSongBrowser.Browse;
 using YargSongBrowser.Downloads;
 using YargSongBrowser.Game;
 using YargSongBrowser.Sources;
@@ -51,7 +52,7 @@ namespace YargSongBrowser
         internal static ConfigEntry<bool> DumpMenus { get; private set; }
 
         /// <summary>The Song Browser's last choices, kept between sessions.</summary>
-        internal static ConfigEntry<string> BrowseInstrument { get; private set; }
+        internal static ConfigEntry<string> BrowseParts { get; private set; }
         internal static ConfigEntry<SongSort> BrowseSort { get; private set; }
         internal static ConfigEntry<bool> HideCons { get; private set; }
 
@@ -64,8 +65,8 @@ namespace YargSongBrowser
 
             FolderSetting = Config.Bind("Downloads", "Folder", DownloadFolderRules.DefaultFolder(),
                 "Where downloaded songs go. Change it on the Song Browser page, which also adds it to YARG's song folders.");
-            BrowseInstrument = Config.Bind("Browse", "Instrument", "",
-                "Only list songs charted for this instrument (guitar, bass, drums, vocals, keys); empty for any.");
+            BrowseParts = Config.Bind("Browse", "Parts", BrowseOptions.FullBandId,
+                "Which parts a song must have: fullband (guitar, bass, drums, vocals), fullband+keys, any, guitar, bass, drums, vocals or keys.");
             BrowseSort = Config.Bind("Browse", "Sort", SongSort.MostDownloaded, "How results are ordered.");
             HideCons = Config.Bind("Browse", "HideRockBandCons", false,
                 "Leave Rock Band CON files out of the results. Their audio may be encrypted, which YARG can't play.");

@@ -18,23 +18,20 @@ Crono141, 2026-12-19, after using 0.2.0 (the Profiles-page layout): the browser 
 - **Help bar:** the library's own entries: Green "Download Song", Yellow search, Blue "Sort By..." (hold: filters), Orange "More Options" (hold), where the plugin's settings go (download folder, hide CONs, source).
 - **Nightly only.** The music library's code differs a lot between v0.15.0 and nightly, and nightly is the target. On stable the menu entry would be left out and the log says why.
 
-## The catch: sorting
+## Sorting
 
-YARG sorts its library in memory: Song, Artist, Album, Artist/Album, Genre, Subgenre, Year, Charter, Source, Song Length, Date Added, with a section header per letter or value.
+YARG sorts its library in memory: Song, Artist, Album, Artist - Album, Genre, Subgenre, Year, Charter, Source, Duration, Date Added, with a section header per letter or value.
 
-**Rhythmverse's API sorts only two ways server-side: newest (`update_date`) and most downloaded (`downloads`).** `title` and `artist` are ignored (docs/RHYTHMVERSE.md). So "Sorted by Song" over the whole catalog (142,000 songs) can't come from the server, and the plugin can't fetch the whole catalog (no crawling).
+Rhythmverse sorts server-side by **Song, Artist, Charter, Duration, Year and Date Added** (plus Most Downloaded), as its own browse page does (docs/RHYTHMVERSE.md; an earlier note that title and artist were ignored was wrong). So the browser offers those, labelled with YARG's own names, and pages through them one request at a time as now. Section headers (A, B, C... or years) can be drawn as rows arrive, since the order is global. Album, Genre and Source can't be sorted by the server, so they aren't offered as sorts; genre can be a filter.
 
-What the plugin can do:
+## Filters (Crono141, 2026-12-19)
 
-- **Browsing everything:** sorted by **Newest** or **Most Downloaded** (named in YARG's style), paged as now.
-- **A search or filter result** (e.g. "Iron Maiden", drums): load the result set, then sort and group it exactly like the library (Song, Artist, Album, Year, Charter, Genre, Length...), with the same section headers. Most searches return under a few hundred files.
+- **Default: Full Band**, songs with guitar, bass, drums and vocals all charted. **Quick toggle (Orange): Full Band + Keys**, which also requires keys. Single parts and Any are in the parts list. Done on the server (several `instrument[]` fields mean all of them).
 
-The handoff's rule is "no pre-fetching beyond the next page". Sorting a result set like the library means loading all of it at once, several pages in a row from one player action. **Crono141 decides** how far that may go (see the open question).
+## Decided
 
-## Open questions
-
-1. How many pages may one player action load to sort a search result like the library? Suggested: up to 3 requests of 100 (300 files), and above that only Newest or Most Downloaded with a note to narrow the search.
-2. Drop stable for the browser page? Suggested: yes; keep building on stable, but the page only appears on nightly.
+- **Nightly only** for the music-library page (Crono141, 2026-12-19). The plugin still builds against stable.
+- **Sorts:** server-side only, in YARG's words; no bulk fetching.
 
 ## Order
 

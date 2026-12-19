@@ -65,6 +65,35 @@ namespace YargSongBrowser.Tests
             }, form);
         }
 
+        [Theory]
+        [InlineData(SongSort.Newest, null, "update_date", "DESC")]
+        [InlineData(SongSort.MostDownloaded, null, "downloads", "DESC")]
+        [InlineData(SongSort.Title, null, "title", "ASC")]
+        [InlineData(SongSort.Title, true, "title", "DESC")]
+        [InlineData(SongSort.Artist, null, "artist", "ASC")]
+        [InlineData(SongSort.Charter, null, "author", "ASC")]
+        [InlineData(SongSort.Length, null, "length", "ASC")]
+        [InlineData(SongSort.ReleaseDate, null, "release_date", "DESC")]
+        [InlineData(SongSort.ReleaseDate, false, "release_date", "ASC")]
+        public void Each_sort_maps_to_the_sites_field_and_direction(SongSort sort, bool? descending, string field, string order)
+        {
+            var form = RhythmverseClient.BuildForm(new SearchQuery { Sort = sort, Descending = descending });
+            Assert.Contains(form, p => p.Key == "sort[0][sort_by]" && p.Value == field);
+            Assert.Contains(form, p => p.Key == "sort[0][sort_order]" && p.Value == order);
+        }
+
+        [Fact]
+        public void Rows_without_song_data_are_left_out()
+        {
+            const string json = "{\"status\":\"success\",\"data\":{\"records\":{\"total_available\":3,\"total_filtered\":3,\"returned\":3}," +
+                "\"pagination\":{\"start\":0,\"records\":3,\"page\":1},\"songs\":[" +
+                "{\"data\":null,\"file\":{\"file_id\":\"a\"}}," +
+                "{\"data\":{},\"file\":{\"file_id\":\"b\"}}," +
+                "{\"data\":{\"title\":\"Song\",\"artist\":\"Band\"},\"file\":{\"file_id\":\"c\"}}]}}";
+            var page = RhythmverseParser.ParseSongPage(json, 1, 3);
+            Assert.Equal(new[] { "c" }, page.Songs.Select(s => s.FileId));
+        }
+
         [Fact]
         public async Task Sends_a_form_post_with_browser_headers_and_parses_the_answer()
         {

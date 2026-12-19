@@ -97,7 +97,7 @@ namespace YargSongBrowser.Sources.Rhythmverse
             var form = new List<KeyValuePair<string, string>>
             {
                 Pair("sort[0][sort_by]", SortField(query.Sort)),
-                Pair("sort[0][sort_order]", "DESC"),
+                Pair("sort[0][sort_order]", query.IsDescending ? "DESC" : "ASC"),
                 Pair("data_type", "full"),
                 Pair("page", ClampPage(query.Page).ToString()),
                 Pair("records", ClampRecords(query.Records).ToString()),
@@ -115,10 +115,18 @@ namespace YargSongBrowser.Sources.Rhythmverse
         }
 
         /// <summary>
-        /// The site's sort fields (checked live on 2026-12-19): update_date and downloads work; title and artist are
-        /// ignored, so sorting by those has to happen on our side. See docs/RHYTHMVERSE.md.
+        /// The site's sort fields, as its own browse page sends them (checked live on 2026-12-19). See docs/RHYTHMVERSE.md.
         /// </summary>
-        public static string SortField(SongSort sort) => sort == SongSort.MostDownloaded ? "downloads" : "update_date";
+        public static string SortField(SongSort sort) => sort switch
+        {
+            SongSort.MostDownloaded => "downloads",
+            SongSort.Title => "title",
+            SongSort.Artist => "artist",
+            SongSort.Charter => "author",
+            SongSort.Length => "length",
+            SongSort.ReleaseDate => "release_date",
+            _ => "update_date",
+        };
 
         private static int ClampPage(int page) => Math.Max(1, page);
         private static int ClampRecords(int records) => Math.Min(100, Math.Max(1, records));

@@ -87,11 +87,31 @@ namespace YargSongBrowser.Sources
         public bool HasMore => (long) Page * Records < TotalFiltered;
     }
 
-    /// <summary>How results are ordered. Each source maps these to its own; not every source supports all of them.</summary>
+    /// <summary>
+    /// How results are ordered, server-side. Each source maps these to its own; not every source supports all of them.
+    /// The names follow YARG's own sort options where there is one (Song, Artist, Charter, Duration, Year, Date Added).
+    /// New values go at the end: the plugin's config stores them by name, older builds by number.
+    /// </summary>
     public enum SongSort
     {
+        /// <summary>Last updated at the source (YARG: Date Added).</summary>
         Newest,
         MostDownloaded,
+        /// <summary>Song title (YARG: Song).</summary>
+        Title,
+        Artist,
+        Charter,
+        /// <summary>Song length (YARG: Duration).</summary>
+        Length,
+        /// <summary>The song's release date (YARG: Year).</summary>
+        ReleaseDate,
+    }
+
+    public static class SongSorts
+    {
+        /// <summary>The direction a sort runs in unless the player flips it: text A-Z and short to long; dates and downloads newest and most first.</summary>
+        public static bool DefaultDescending(SongSort sort) =>
+            sort == SongSort.Newest || sort == SongSort.MostDownloaded || sort == SongSort.ReleaseDate;
     }
 
     /// <summary>A browse or search request. Only ever sent because the player asked for it.</summary>
@@ -103,6 +123,10 @@ namespace YargSongBrowser.Sources
         /// <summary>Results per page; each source clamps it to what it allows (Rhythmverse: 1 to 100).</summary>
         public int Records = 25;
         public SongSort Sort = SongSort.Newest;
+        /// <summary>Null for the sort's usual direction (<see cref="SongSorts.DefaultDescending"/>).</summary>
+        public bool? Descending;
+
+        public bool IsDescending => Descending ?? SongSorts.DefaultDescending(Sort);
 
         /// <summary>
         /// Filters in the source's own codes, e.g. on Rhythmverse <c>instrument → [drums]</c>, <c>genre → [metal]</c>.

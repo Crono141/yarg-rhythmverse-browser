@@ -83,7 +83,10 @@ namespace YargSongBrowser.Sources.Rhythmverse
         private static SongFile MapSong(JObject row)
         {
             if (row == null) return null;
-            var d = row["data"] as JObject ?? new JObject();
+            // Some files have no song data at all (null title and artist); the site lists them first when sorting by
+            // title. Nothing useful can be shown for them, so they're left out.
+            var d = row["data"] as JObject;
+            if (d == null || !d.HasValues) return null;
             var f = row["file"] as JObject ?? new JObject();
 
             // A row is only useful if it carries a file id to download.
