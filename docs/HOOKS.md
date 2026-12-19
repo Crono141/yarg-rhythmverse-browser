@@ -1,0 +1,203 @@
+# YARG hook points
+
+Everything this plugin reads, patches or clones inside YARG, where it lives, and how it differs between YARG builds. Read this before writing UI or hook code. Update it in the same commit as any change to `src/Game/HookTargets.cs`.
+
+## What was checked
+
+| Build | Source | Binaries |
+|---|---|---|
+| Stable **v0.15.0** | YARG `f5bfbe69` (tag `v0.15.0`), YARG.Core `3beb94e` | `YARG_v0.15.0-Windows-x64.zip`, `YARG_Data/Managed` |
+| Nightly **b4507** | (YARG-BleedingEdge, binaries only) | `YARG_b4507-Windows-x64.zip`, `YARG_Data/Managed` |
+| Dev branch | YARG `8488e9ca` (2026-12-19), YARG.Core `143cf57` | none |
+
+For both binaries, the plugin builds and `tools/HookAudit` finds all 39 targets in `src/Game/HookTargets.cs`. Facts marked *dev* come from the dev source; nightlies track dev, so they usually hold for b4507 too. Line numbers drift, so this file names files and members, not lines.
+
+Prior art read for this: YargNetplay (`src/Game`, `src/UI`, MIT) and YARG-Setlist-Bridge (`src`, Unlicense), cloned in `reference/`.
+
+## Re-checking after a YARG update
+
+```bash
+dotnet run --project tools/HookAudit -- "/path/to/YARG/installation/YARG_Data/Managed"
+```
+
+It prints every target as `ok` or `MISSING` and exits 1 if any is missing. In game, the plugin runs the same check once at startup and logs the result to `BepInEx/LogOutput.log` (`Hook check: ...`). Later phases switch off any feature with a missing target (see [Fail-soft wiring](#fail-soft-wiring)).
+
+## Ground rules for touching YARG
+
+- **Two ways to fail soft.** Code that names YARG types directly keeps them in `[MethodImpl(NoInlining)]` methods (`src/Game/YargProbe.cs`), so a renamed member throws a catchable `MissingMethodException` or `TypeLoadException` at the call site instead of breaking the caller (Setlist-Bridge's pattern). Private members and patch targets are looked up by string, listed once in `HookTargets.cs`, and checked before use.
+- **Prefer public API and polling over patches.** Setlist-Bridge does everything by polling public members; YargNetplay patches only where nothing else works. Each Harmony patch here needs a reason recorded in this file.
+- **Main thread only** for anything that touches YARG or Unity objects. Network and file work runs on the thread pool (`Task.Run` or `UniTask.RunOnThreadPool`), and results come back to the main thread (`UniTask.SwitchToMainThread`, or a queue that `Update` drains).
+- **One DLL for stable and nightly, if possible.** YargNetplay builds one DLL per YARG channel with compile constants (`YARG_PROFILES_MENU`, `YARG_STATIC_SETLIST`), detected by searching `Assembly-CSharp.dll` for a string. This plugin targets `netstandard2.1` like Setlist-Bridge and, where stable and nightly differ, picks by type name at runtime, so one DLL serves both. Fall back to per-channel builds only if runtime detection gets unworkable.
+- YargNetplay compiles `net472` against the game's own `mscorlib` (for `Span<T>`, which YARG.Core uses). The `netstandard2.1` reference pack already has `Span<T>`, and the build against v0.15.0 and b4507 passes, so we don't need that. Revisit if a YARG.Core signature with `Span<T>` fails to bind.
+
+## Startup and scenes
+
+| Item | Fact | Where |
+|---|---|---|
+| Version | `GlobalVariables.Instance.CurrentVersion` (string, e.g. `v0.15.0`), set in `SingletonAwake` | `Assets/Script/Persistent/GlobalVariables.cs` |
+| Scenes | `enum SceneIndex { Persistent, Menu, Gameplay, Calibration, Score }`; `GlobalVariables.Instance.CurrentScene` | same file |
+| Startup scan | `LoadingScreen.Start` runs localization, sources, genres, then `SongContainer.RunRefresh(quick: true)` behind the loading screen | `Assets/Script/Persistent/LoadingScreen.cs` |
+| Loading done | `LoadingScreen.IsActive` (static) goes false when the startup work is done | same file |
+| Menu scene | Loaded additively, and unloaded for gameplay. **It is rebuilt after every song**, so anything added to menus must be re-added each time it loads | `GlobalVariables.LoadScene` |
+
+Phase 0 waits until it has seen the loading screen come and go before logging `SongContainer.Count`. Before that, the count is 0.
+
+## Menus: `MenuManager`
+
+`Assets/Script/Menu/MenuManager.cs`, `public class MenuManager : MonoSingleton<MenuManager>`, lives in the menu scene.
+
+- **`enum Menu`**: stable has `None … History` (7 values after `None`); dev adds `Content, CareerList, Career, GameModes, VenueSelect, InstrumentSelect`. A plugin page uses an out-of-range cast. **YargNetplay already uses `(Menu) 4242`**; use a different value (e.g. `4343`) so both plugins can be installed together.
+- **`private Dictionary<Menu, MenuObject> _menus`**: built in `SingletonAwake` from the `MenuObject` children. A plugin page is registered by adding to it (YargNetplay `OnlinePage.Create`).
+- **`private readonly Stack<Menu> _openMenus`**: the open pages. YargNetplay reads it to know the top page (`NativeMenus.TopMenu`).
+- **`PushMenu(Menu, bool setActiveImmediate = true)`**: hides the current page if the new one has `HideBelow`, pushes, activates. Throws `InvalidOperationException` for an unregistered menu. *Order differs*: stable activates the page and then pushes it; dev pushes first. A page's `OnEnable` must not depend on whether it is already on the stack.
+- **`PopMenu()`**: never pops the last page; deactivates the top and reactivates the one below.
+- *dev*: `PushMenu`/`PopMenu` also call `RefreshOvershell()`, which reads `MenuObject.SupportsOvershell` (dev only). A page cloned from Profiles inherits Profiles' value.
+- **`MenuObject`** (`Assets/Script/Menu/MenuObject.cs`): `Menu { get; private set; }` is serialized through its backing field `<Menu>k__BackingField`, which is how a clone is given a new id. `HideBelow` defaults to true.
+
+### Main-menu entry (YargNetplay `src/UI/MainMenuButton.cs`)
+
+Harmony **postfix on `YARG.Menu.Main.MainMenu.Start`** (private), which runs on every menu-scene load. In it:
+
+1. Create the page (below), then clone the Quickplay `NavigatableButton`, found by its persistent `_onClick` listener named `MainMenu.QuickPlay`.
+2. Replace the clone's events outright (`NavigatableButton._onClick`, and every `Button.onClick`), because persistent listeners can't be removed. Then `SetOnClickEvent(() => MenuManager.Instance.PushMenu(id))`.
+3. Destroy its `LocalizeText` components so the label text sticks. Reset `NavigationTextColorizer._defaultColors` and `NavigatableBehaviour._selectedVisual` from the entry below, since the clone may have been copied while highlighted. Hide `Badge Container`.
+4. Add it to Quickplay's `NavigationGroup` and reorder `NavigationGroup._navigatables` so it sits right after Quickplay.
+
+The main menu differs between versions (stable: Practice, Replays; dev: GameModes, Content), but Quickplay exists in both.
+
+### A page cloned from YARG's Profiles page (YargNetplay `OnlinePage.cs`, `ProfilesTemplate.cs`)
+
+1. `Instantiate` the inactive `_menus[Menu.ProfileList]` object under the same parent, keep it inactive, rename it.
+2. Take its row and header prefabs from the Profiles component: fields **`_profileViewPrefab`** and **`_profileListHeaderPrefab`**.
+3. Destroy the Profiles component and its sidebar/pane components; strip `LocalizeText`, every `Button.onClick`, `NavigatableButton._onClick`, `Toggle`/`TMP_InputField`/`TMP_Dropdown` events.
+4. Set `<Menu>k__BackingField` to the new id, add it to `_menus`, and add our own `MonoBehaviour` to build the page.
+
+The Profiles page differs by version, so child paths differ:
+
+| | v0.15.0 and older nightlies | Newer nightlies (b4378 on) |
+|---|---|---|
+| Component | `YARG.Menu.ProfileList.ProfileListMenu` | `YARG.Menu.ProfileList.ProfilesMenu` |
+| Sidebar component | `ProfileSidebar` | `ProfileCenterPane` (+ `TooltipCoordinator`, `TooltipTrigger`) |
+| Header | `GenericHeader` | `HeaderWithTabs` (hide `Tabs`, `Add Profile Buttons`, `Import Binding Set`) |
+| List | `Background/Profiles` | `LeftPane/List` |
+| Sidebar | `Sidebar/Contents` | `Center Pane/Profile Center Pane/Contents` |
+| Extra removals | hide `Add Profile`, `Add Bot` | move `Buttons` out of `Binding Center Pane`, delete `RightPane`, `DummyControllerRecordDialog`, tooltips |
+
+List content is `<List>/Viewport/Content`; its `NavigationGroup` is on `<List>`. Header text: `<Header>/Single Header Text`; back button: `<Header>/Button`. Rows are the row prefab with `ProfileView` destroyed and a `NavigatableBehaviour` subclass added (YargNetplay `OnlineRow`), reusing the prefab's selected visual through `_selectedVisual`; text at `Profile Name`, buttons at `Connect Group/Connect`, `Connect Group/Delete`. Sidebar buttons are `YARG.Menu.ColoredButton` (`Text`, `OnClick`, `EnableButton`, `DisableButton`, `SetBackgroundAndTextColor`).
+
+The layout and child names here aren't in source: they are prefab data. YargNetplay's `HierarchyDump` (env `YARGNETPLAY_DUMP_MENUS=1`) writes them to `BepInEx/menu-dump.txt`. Port that dump before building Phase 4 and check paths on Crono141's build.
+
+## Navigation (`Assets/Script/Menu/Navigation/`)
+
+Controller, guitar, drums and keyboard all arrive as **`MenuAction`**s (`YARG.Core.Input`: `Green`, `Red`, `Yellow`, `Blue`, `Orange`, `Up`, `Down`, `Left`, `Right`, `Start`, `Select`, `Search`, `SelectArtist`), mapped per instrument by YARG. Using these is what makes the page work with every controller without new bindings.
+
+- **`NavigatableBehaviour`** (abstract `MonoBehaviour`): `Selected`, `SetSelected(bool, SelectionOrigin)`, virtual `OnSelectionChanged(bool)`, virtual `Confirm()`. Private serialized `_selectOnHover`, `_selectOnClick`, `_selectedVisual`. Its `Awake` calls `_selectedVisual.SetActive`, so **a runtime-added subclass needs `_selectedVisual` set before `Awake`** (add it to an inactive object, set the field, then activate; YargNetplay `OnlinePage.AddRow`).
+- **`NavigatableButton`** (sealed): `_onClick`, `Confirm()`, `SetOnClickEvent(UnityAction)`, `RemoveOnClickListeners()`.
+- **`NavigationGroup`** (sealed `MonoBehaviour`): `AddNavigatable`, `RemoveNavigatable`, `ClearNavigatables`, `SelectFirst`, `SelectAt(int?)`, `SelectNext/SelectPrevious`, `ConfirmSelection`, `SelectedIndex`, `SelectedBehaviour`, `Count`, and the **`SelectionChanged`** event, which is the hook for "load the next page when the selection nears the end". Static `CurrentNavigationGroup` is the top of a group stack (`PushNavGroupToStack`, `RemoveNavGroupFromStack`).
+- **`Navigator`** (`MonoSingleton`): a stack of `NavigationScheme`s; the top one gets input and drives the help bar. `PushScheme(scheme)` is **async and waits for an open dialog to close first**; `PopScheme()`. Pages push in `OnEnable` and pop in `OnDisable` (YargNetplay). *dev* adds `PushSchemeImmediate`, `PushTextInputScheme`, `RemoveScheme`, `PushInputBlocker()`. `Navigator.Instance.DisableMenuInputs` is set while the loading screen is up.
+- **`NavigationScheme(List<Entry>, bool? allowsMusicPlayer, Action popCallback = null)`**; `Entry(MenuAction, localizationKey, Action handler, …, holdSeconds)`; ready-made `Entry.NavigateUp`, `NavigateDown`, `NavigateSelect`. Help-bar labels are **localization keys** (`Menu.Common.Confirm`, `Menu.Common.Back`); check what `Localize.Key` shows for a key that doesn't exist before using our own labels there.
+- **`ScrollViewNavigationUpdater`** keeps the selected row scrolled into view.
+- *dev only*: **`RuntimeNavigatable`** makes any GameObject navigatable at runtime (`Attach`, `AttachTextHighlight`), with YARG's own selection visuals. Usable on nightly; not on v0.15.0.
+
+### Text entry
+
+- **YARG has no on-screen keyboard.** Nothing under `Assets/Script/Menu` provides one (searched both versions). The music library's search (`SongSearchingField`) is a plain `TMP_InputField`.
+- While a text field is focused, menu navigation is blocked: stable through a `TextFieldNavigationDisabler` component (pushes an empty scheme), dev inside `Navigator` itself (unless a scheme was pushed with `PushTextInputScheme`).
+- Simplest text prompt: **`DialogManager.Instance.ShowRenameDialog(title, Action<string>)`** returns a `RenameDialog`; its private `_inputField` (`TMP_InputField`) can be prefilled (YargNetplay `NetplayDialogs.ShowTextInput`).
+- With only a controller: on Bazzite or SteamOS in Game Mode, Steam's own keyboard (Steam + X) types into the focused field. Otherwise Phase 4 needs its own picker, e.g. letter-by-letter with Up/Down, or a short list of recent searches and artist initials.
+
+## Song library: `SongContainer`
+
+`Assets/Script/Song/SongContainer.cs`, `public static class SongContainer` (namespace `YARG.Song`).
+
+| Member | v0.15.0 | dev / b4507 |
+|---|---|---|
+| `int Count` | yes | yes |
+| `SongEntry[] Songs` | yes | yes |
+| `IReadOnlyDictionary<HashWrapper, List<SongEntry>> SongsByHash` | yes | yes |
+| `SongsByGuid`, `SongsByShortName`, `LibraryRevision`, `AggregateDrums` | **no** | yes |
+| Sorted views `Titles`, `Artists`, `Albums`, `Genres`, `Charters`, `Sources`, `Instruments`, … | yes | yes |
+| `UniTask RunRefresh(bool quick, LoadingContext context = null)` | yes | yes |
+| `void RequestContainerRefresh()` | re-sorts | re-sorts, **but returns early when the library is empty** |
+
+The handoff doc lists `SongsByGuid`; it is nightly only. Use `SongsByHash` for "In library" checks.
+
+### How a scan works
+
+`RunRefresh` scans `SettingsManager.Settings.SongFolders` plus `PathHelper.SetlistPath` on the thread pool with `CacheHandler.RunScan(quick, PathHelper.SongCachePath, PathHelper.BadSongsPath, …)`, which **writes `songcache.bin`**. Then it genrelizes, calls `SongSorting.SortEntries(_songCache, _sortedSongs)`, refills the containers and calls `MusicLibraryMenu.SetReload(MusicLibraryReloadState.Full)`. *dev* also remaps setlists and playlists to updated hashes and refreshes careers.
+
+- `quick: true` (startup) **only reads `songcache.bin`** and falls back to a full scan only if the cache gives zero songs (`YARG.Core/Song/Cache/CacheHandler.cs`, `QuickScan`). So **a song copied into a song folder does not appear after a restart until the player runs a full rescan.** Phase 3 has to handle this itself (below).
+- `quick: false` is the full scan that the music library's and Settings' "Refresh" buttons run (`MusicLibraryMenu`, `SongManagerHeader`). It walks every folder and can take a long time on a large library.
+- Calling `RunRefresh` with a `LoadingContext` shows YARG's loading screen while it runs.
+
+### Adding songs without a rescan (YargNetplay `src/Game/ReceivedLibrary.cs`, `ReceivedSongs.cs`)
+
+- Harmony **prefix on `YARG.Menu.MusicLibrary.SongSorting.SortEntries(SongCache cache, SortedSongs sorted)`** (internal static, Assembly-CSharp). Every refresh and re-sort goes through it, so entries added to `cache.Entries` (`Dictionary<HashWrapper, List<SongEntry>>`, public field on `YARG.Core.Song.SongCache`) there appear in the library, survive rescans, and are never written to `songcache.bin`. The prefix first removes what it injected last time. It skips any hash the player already has, so the player's own copy wins.
+- Trigger a re-sort with `SongContainer.RequestContainerRefresh()`, then `MusicLibraryMenu.SetReload(MusicLibraryReloadState.Full)`. If the library is on screen, also call `library.RefreshAndReselect(preserveSelectedIndex: true)`. Re-sorting a big library takes seconds on the main thread, so YargNetplay defers it until the library is next opened: a **prefix on `MusicLibraryMenu.OnEnable`** runs the pending re-sort.
+- YargNetplay builds entries with **`YARG.Core.Song.SngEntry.ProcessNewEntry(in SngFile, in SngFileListing, FileInfo, ChartFormat, string defaultPlaylist)`**, a public static method on an *internal* class, called by reflection. It returns `ScanExpected<SngEntry>` (read `HasValue`, `Value`, `Error` by reflection). That only handles **`.sng` files**.
+
+**Open question answered: CONs can't go through YargNetplay's add.** Its add takes `.sng` only, and its README says CON transfer isn't supported. Rock Band entries come from `PackedRBCONEntry.Create(in RBScanParameters, …)`, and `RBScanParameters` is an internal struct filled from parsed `songs.dta` data, so building them by reflection would mean porting much of YARG.Core's CON scan. Loose folders (`UnpackedIniEntry.ProcessNewEntry`) need YARG.Core's internal `FileCollection`, so the same goes for them.
+
+**Recommended for Phase 3 (to verify in game):** let YARG.Core scan only the plugin's folder:
+
+```csharp
+// public static, public types: YARG.Core.Song.Cache.CacheHandler
+SongCache ours = CacheHandler.RunScan(tryQuickScan, ourCachePath, ourBadSongsPath, fullDirectoryPlaylists: false,
+                                      new List<string> { rhythmverseFolder });
+```
+
+with the cache and bad-songs files in the plugin's own folder, **never `songcache.bin`**. That uses YARG's own scanner for every format it reads (CON, loose folders, `.sng`) and needs no reflection. Feed `ours.Entries` into the `SortEntries` prefix as above. At startup, `tryQuickScan: true` reloads the plugin's own cache, which fixes the restart problem above. After a download, run it with `false` on the thread pool. Caveats:
+
+- `CacheHandler` keeps static state (`_progress`, `GlobalAudioHandler.LogMixerStatus`). Never run it while YARG's own `RunRefresh` is running.
+- A full scan of the plugin's folder costs time proportional to that folder, not to the whole library.
+- Still add the folder to `SettingsManager.Settings.SongFolders` and call `SettingsManager.SaveSettings()`, so the songs stay in YARG's library after a full rescan even if the plugin is removed. The prefix's skip-if-present rule then keeps duplicates out.
+
+Fallback when injection fails: `SongContainer.RunRefresh(false, new LoadingContext())`, a full rescan behind the loading screen.
+
+### Duplicates and "In library"
+
+`SongEntry.Hash` (`HashWrapper`) is YARG's chart hash, not Rhythmverse's `gamefile_hash`/`gameplay_file_hash`, which are hashes of the downloaded file. "In library" should check the plugin's own record first (`rhythmverse.json` with `file_id` and `gamefile_hash`), then `SongsByHash` for songs it has scanned. Matching a Rhythmverse song against songs the player got elsewhere needs artist/title matching. YARGLE's `duplicates.rs` is the reference.
+
+## Paths
+
+| | Value | Where |
+|---|---|---|
+| `Application.persistentDataPath` | Linux `~/.config/unity3d/YARC/YARG`, Windows `%USERPROFILE%\AppData\LocalLow\YARC\YARG` | Unity |
+| `PathHelper.PersistentDataPath` | the above plus `/release`, `/nightly` or `/dev` by build; the `-persistent-data-path` launch argument overrides it | `Assets/Script/Helpers/PathHelper.cs` |
+| `PathHelper.SongCachePath`, `BadSongsPath` | `songcache.bin`, `badsongs.txt` in `PersistentDataPath` | same |
+| `PathHelper.SetlistPath` | `<launcher download location>/Setlists` (official setlists, from the `-download-location` argument), always scanned | same |
+| YargNetplay received songs | `Application.persistentDataPath/NetplaySongs` (shared by stable and nightly) | `ReceivedSongs.Initialize` |
+
+Default download folder (Phase 2 decision): `Application.persistentDataPath/Rhythmverse`, the root above the channel folders, so stable and nightly share one download folder, as YargNetplay does. `PathHelper.PersistentDataPath/Rhythmverse` would give each channel its own.
+
+## Toasts and dialogs
+
+- **`YARG.Menu.Persistent.ToastManager`**: static `ToastMessage`, `ToastInformation`, `ToastSuccess`, `ToastWarning`, `ToastError(string text, Action onClick = null)`. They work from any scene; wrap them in try/catch for the window before the toast manager exists (YargNetplay `src/UI/Notify.cs`).
+- **`YARG.Menu.Persistent.DialogManager.Instance`**: `ShowMessage(title, text)` returns a `Dialog` (`ClearButtons`, `AddDialogButton(localizationKey, color, action)`), `ShowRenameDialog`, `IsDialogShowing`, `ClearDialog()`, `WaitUntilCurrentClosed()`.
+
+## Fail-soft wiring
+
+`HookTargets.All` groups targets by feature. At startup the plugin checks them (`HookChecker`); a feature with any missing target stays off, and the log names what is missing.
+
+| Feature | Phase | Targets | If missing |
+|---|---|---|---|
+| `Startup` | 0 | `GlobalVariables.CurrentVersion`, `CurrentScene`, `LoadingScreen.IsActive`, `SongContainer.Count`, `PathHelper.PersistentDataPath`, `SettingsManager.Settings` | Plugin logs the error and goes idle |
+| `Library` | 3 | `SongSorting.SortEntries`, `SongCache.Entries`, `CacheHandler.RunScan`, `SngEntry.ProcessNewEntry`, `SongContainer.SongsByHash/RequestContainerRefresh/RunRefresh`, `MusicLibraryMenu.OnEnable/SetReload/RefreshAndReselect`, `SettingsManager.SaveSettings` | Downloads still install; the player is told to rescan |
+| `BrowsePage` | 4 | `MenuManager._menus/_openMenus/PushMenu/PopMenu`, `MenuObject.<Menu>k__BackingField`, `MainMenu.Start/QuickPlay`, Profiles prefab fields, `ProfileView`, navigation private fields, `Navigator.PushScheme/PopScheme`, `DialogManager.ShowRenameDialog`, `LocalizeText` | No menu entry; plugin logs why |
+| `Toasts` | 2+ | `ToastManager.ToastInformation/Success/Error` | Messages go to the log only |
+
+Harmony patches planned so far, each with its reason:
+
+| Patch | Why no public alternative | From |
+|---|---|---|
+| Postfix `MainMenu.Start` | The only hook that runs on every menu-scene load with the main menu built | YargNetplay `MainMenuButton` |
+| Prefix `SongSorting.SortEntries` | The only point where entries can join the library without a rescan or writing `songcache.bin` | YargNetplay `ReceivedLibrary` |
+| Prefix `MusicLibraryMenu.OnEnable` | Defers the re-sort until the library is opened, so it doesn't freeze other screens | YargNetplay `ReceivedLibrary` |
+
+## Open questions from the handoff, status
+
+- **Can YargNetplay's in-memory add take a CON?** No, `.sng` only. Use a plugin-folder `CacheHandler.RunScan` instead (above); verify in Phase 3.
+- **Does YARG have an on-screen keyboard?** No. Use `ShowRenameDialog` with a keyboard or Steam's keyboard; a controller picker is Phase 4 work.
+- Still open: `sort_by` values, whether `rv` zips need anything YARG can't read, and the developer token.
+- New: what `Localize.Key` returns for an unknown key, for help-bar labels (Phase 4).
+- New: prefab child paths on Crono141's exact build, from a hierarchy dump (Phase 4).
