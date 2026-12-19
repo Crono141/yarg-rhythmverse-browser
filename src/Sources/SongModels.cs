@@ -36,6 +36,10 @@ namespace YargSongBrowser.Sources
         /// </summary>
         public bool? IsCon;
         public string GameSource = "";
+        /// <summary>Where the chart comes from, as the source names it (Rhythmverse's <c>source</c>, e.g. <c>activision</c>); often empty for customs.</summary>
+        public string Origin = "";
+        /// <summary>Content rating code as the source gives it: on Rhythmverse <c>ff</c>, <c>sr</c>, <c>m</c> or <c>nr</c>; empty if none.</summary>
+        public string Rating = "";
         public long? SizeBytes;
         public long? Downloads;
         public string Uploader = "";

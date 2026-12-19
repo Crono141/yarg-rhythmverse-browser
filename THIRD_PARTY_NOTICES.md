@@ -17,10 +17,9 @@ Used in:
 
 Used in:
 
-- `src/UI/SongBrowserPage.cs` (from `src/UI/OnlinePage.cs`): building a full page by cloning YARG's Profiles page, stripping its logic, registering it with `MenuManager`; the folder row and button row; lining up the sidebar buttons.
-- `src/UI/ProfilesTemplate.cs`: which parts of the Profiles page to keep, over both of its layouts.
+- `src/UI/Library/SongBrowserMenu.cs` (idea from `src/UI/OnlinePage.cs`): registering a cloned YARG page with `MenuManager` under its own menu id.
+- `src/UI/ProfilesTemplate.cs`: finding the Profiles page's parts over both of its layouts (now used by the menu dump only).
 - `src/UI/MenuEntry.cs` (from `src/UI/MainMenuButton.cs`): the main-menu entry cloned from Quickplay.
-- `src/UI/SongRowView.cs` (from `src/UI/OnlineRow.cs`): list rows with the profile row's visuals and our own select and confirm.
 - `src/UI/HierarchyDump.cs`, `src/UI/Notify.cs`: the menu dump and safe toasts.
 
 ```

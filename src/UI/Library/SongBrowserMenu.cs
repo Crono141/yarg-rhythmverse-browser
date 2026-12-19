@@ -1,0 +1,621 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using HarmonyLib;
+using TMPro;
+using UnityEngine;
+using UnityEngine.UI;
+using YARG.Core.Input;
+using YARG.Helpers;
+using YARG.Localization;
+using YARG.Menu;
+using YARG.Menu.Data;
+using YARG.Menu.ListMenu;
+using YARG.Menu.MusicLibrary;
+using YARG.Menu.Navigation;
+using YargSongBrowser.Browse;
+using YargSongBrowser.Downloads;
+using YargSongBrowser.Game;
+using YargSongBrowser.Sources;
+using Object = UnityEngine.Object;
+
+namespace YargSongBrowser.UI.Library
+{
+    /// <summary>
+    /// The Song Browser page, built from YARG's own music library page (nightly). The page is cloned, YARG's library
+    /// logic (MusicLibraryMenu, Sidebar, SongSearchingField, the popup's logic, the filters page) is removed, and this
+    /// component takes MusicLibraryMenu's place as a <c>ListMenu&lt;ViewType, SongView&gt;</c>: YARG's list scrolling,
+    /// row pooling and <c>SongView</c> rows draw the plugin's rows (<see cref="SongRowType"/>, section headers and a
+    /// "more" row). The sidebar is filled by <see cref="SidebarView"/>, the popups by <see cref="BrowserPopup"/>.
+    ///
+    /// Controls follow the library: Up/Down move, Left/Right jump a section, Green downloads, Red goes back, Blue opens
+    /// Sort By (hold: the parts filter), Orange opens More Options (the browser's settings), Yellow switches Full Band
+    /// and Full Band + Keys, and the search key focuses the search box.
+    /// </summary>
+    internal sealed class SongBrowserMenu : ListMenu<ViewType, SongView>
+    {
+        /// <summary>Not a real YARG menu; YargNetplay uses 4242.</summary>
+        public const MenuManager.Menu MenuId = (MenuManager.Menu) 4361;
+
+        private const int PageSize = 50;
+        /// <summary>The next page is requested when the selection comes this close to the end of the list.</summary>
+        private const int LoadAheadRows = 8;
+        private const float HoldSeconds = 0.4f;
+
+        private static readonly AccessTools.FieldRef<MenuManager, Dictionary<MenuManager.Menu, MenuObject>> Menus =
+            AccessTools.FieldRefAccess<MenuManager, Dictionary<MenuManager.Menu, MenuObject>>("_menus");
+
+        protected override int ExtraListViewPadding => 15;
+
+        private SidebarView _sidebar;
+        private BrowserPopup _popup;
+        private TMP_InputField _searchField;
+        private GameObject _searchFocusBorder;
+        private Image _searchFocusBackground;
+        private TextMeshProUGUI _sortHeaderText, _songCountText;
+        private NavigationScheme _scheme;
+
+        private int _drawnVersion = -1;
+        private int _drawnQuery;
+        private string _lastSearchText = "";
+        private float _nextRefresh;
+        private bool _ready;
+
+        private static BrowserServices Services => BrowserServices.Instance;
+        private static BrowseResults Results => Services.Results;
+
+        // ------------------------------------------------------------ creation
+
+        /// <summary>Called when the main menu starts (each time the menu scene loads). False if the page can't be built.</summary>
+        public static bool Create(MenuManager manager)
+        {
+            var menus = Menus(manager);
+            if (menus.ContainsKey(MenuId)) return true;
+            if (!menus.TryGetValue(MenuManager.Menu.MusicLibrary, out var source))
+            {
+                Plugin.Log.LogWarning("YARG's music library page not found; the Song Browser page is off.");
+                return false;
+            }
+
+            // The library page is inactive until opened, so the clone's components don't wake up while it's rebuilt.
+            bool wasActive = source.gameObject.activeSelf;
+            source.gameObject.SetActive(false);
+            var go = Instantiate(source.gameObject, source.transform.parent);
+            source.gameObject.SetActive(wasActive);
+            go.SetActive(false);
+            go.name = "SongBrowserMenu";
+            try
+            {
+                var page = Build(go);
+                AccessTools.Field(typeof(MenuObject), "<Menu>k__BackingField").SetValue(go.GetComponent<MenuObject>(), MenuId);
+                menus[MenuId] = go.GetComponent<MenuObject>();
+                Plugin.Log.LogInfo("Song Browser page built from the music library page.");
+                return page != null;
+            }
+            catch
+            {
+                DestroyImmediate(go);
+                throw;
+            }
+        }
+
+        private static SongBrowserMenu Build(GameObject go)
+        {
+            var library = go.GetComponent<MusicLibraryMenu>() ?? throw new InvalidOperationException("MusicLibraryMenu not on the page");
+            object Field(string name) => AccessTools.Field(typeof(MusicLibraryMenu), name)?.GetValue(library);
+            var listFields = typeof(ListMenu<ViewType, SongView>);
+            object ListField(string name) => AccessTools.Field(listFields, name).GetValue(library);
+
+            var prefab = ListField("_viewObjectPrefab");
+            var parent = ListField("_viewObjectParent");
+            var scrollbar = ListField("_scrollbar");
+            var sortHeader = Field("_sortInfoHeaderPrimaryText") as TextMeshProUGUI;
+            var songCount = Field("_sortInfoHeaderSongCountText") as TextMeshProUGUI;
+            var starCount = Field("_sortInfoHeaderStarCountText") as TextMeshProUGUI;
+            var fullCombo = Field("_sortInfoHeaderFullComboContainer") as GameObject;
+            var subHeader = Field("_subHeader") as TextMeshProUGUI;
+            var searching = Field("_searchField") as Component ?? throw new InvalidOperationException("search field not found");
+            var sidebarComponent = Field("_sidebar") as Component ?? throw new InvalidOperationException("sidebar not found");
+            var popupComponent = Field("_popupMenu") as Component ?? throw new InvalidOperationException("popup menu not found");
+
+            // Ours replaces each of YARG's components; take what they point at first.
+            var page = go.AddComponent<SongBrowserMenu>();
+            AccessTools.Field(listFields, "_viewObjectPrefab").SetValue(page, prefab);
+            AccessTools.Field(listFields, "_viewObjectParent").SetValue(page, parent);
+            AccessTools.Field(listFields, "_scrollbar").SetValue(page, scrollbar);
+
+            page._sortHeaderText = sortHeader;
+            page._songCountText = songCount;
+            if (starCount != null) starCount.transform.parent.gameObject.SetActive(false); // stars mean nothing before download
+            if (fullCombo != null) fullCombo.SetActive(false);
+
+            page._searchField = searching.GetComponent<TMP_InputField>();
+            page._searchFocusBorder = AccessTools.Field(searching.GetType(), "_focusBorder")?.GetValue(searching) as GameObject;
+            page._searchFocusBackground = AccessTools.Field(searching.GetType(), "_focusBackground")?.GetValue(searching) as Image;
+
+            page._sidebar = new SidebarView(sidebarComponent, page.DownloadSelected);
+
+            var popupObject = popupComponent.gameObject;
+            var popup = popupObject.AddComponent<BrowserPopup>();
+            popup.TakeFieldsFrom(popupComponent);
+            page._popup = popup;
+
+            // Clicks wired in the editor point at the library components removed below. Clear them all, except inside the
+            // green button, which runs its own handler from the entry the sidebar gives it.
+            var playButton = AccessTools.Field(sidebarComponent.GetType(), "_playButton")?.GetValue(sidebarComponent) as Component;
+            foreach (var button in go.GetComponentsInChildren<Button>(true))
+            {
+                if (playButton != null && button.transform.IsChildOf(playButton.transform)) continue;
+                button.onClick = new Button.ButtonClickedEvent();
+            }
+
+            DestroyImmediate(library);
+            DestroyImmediate(sidebarComponent);
+            DestroyImmediate(searching);
+            DestroyImmediate(popupComponent);
+            var filters = go.transform.Find("FiltersMenu");
+            if (filters != null) DestroyImmediate(filters.gameObject);
+            foreach (var localize in go.GetComponentsInChildren<LocalizeText>(true)) DestroyImmediate(localize);
+
+            // Header: "SONG BROWSER" under the source's name, where the library has "MUSIC LIBRARY" under "QUICKPLAY".
+            if (subHeader != null) subHeader.text = Services.Source.Name;
+            var title = subHeader != null ? subHeader.transform.parent.Find("Header")?.GetComponent<TextMeshProUGUI>() : null;
+            if (title != null) title.text = "Song Browser";
+            var back = go.GetComponentsInChildren<Button>(true).FirstOrDefault(b => b.name == "Button" && b.transform.parent.name == "Header");
+            if (back != null)
+            {
+                back.onClick = new Button.ButtonClickedEvent();
+                back.onClick.AddListener(Back);
+            }
+
+            var field = page._searchField;
+            field.onValueChanged = new TMP_InputField.OnChangeEvent();
+            field.onEndEdit = new TMP_InputField.SubmitEvent();
+            field.onSubmit = new TMP_InputField.SubmitEvent();
+            field.onSelect = new TMP_InputField.SelectionEvent();
+            field.onDeselect = new TMP_InputField.SelectionEvent();
+            field.text = "";
+            field.onEndEdit.AddListener(page.OnSearchEdited);
+            if (field.placeholder is TMP_Text placeholder) placeholder.text = "Search " + Services.Source.Name + "...";
+
+            page._ready = true;
+            return page;
+        }
+
+        // ------------------------------------------------------------ lifecycle
+
+        protected override void Awake()
+        {
+            if (!_ready) return; // added before the fields were set; Build sets them before the page is ever shown
+            base.Awake();
+        }
+
+        protected override void OnEnable()
+        {
+            base.OnEnable();
+            Results.HideCons = Plugin.HideCons.Value;
+            _ = Services.OpenFolderAsync(DownloadFolder.Current);
+            if (!Results.Started) Search();
+            _drawnVersion = -1;
+            SetNavigationScheme();
+            Refresh(force: true);
+        }
+
+        protected override void OnDisable()
+        {
+            base.OnDisable();
+            if (_scheme != null) Navigator.Instance?.RemoveScheme(_scheme);
+            _scheme = null;
+            _sidebar?.Release();
+            if (_popup != null && _popup.IsOpen) _popup.Close();
+        }
+
+        private void Update()
+        {
+            UpdateSearchFocus();
+            if (Time.unscaledTime < _nextRefresh) return;
+            _nextRefresh = Time.unscaledTime + 0.25f;
+            try
+            {
+                Refresh(force: false);
+            }
+            catch (Exception e)
+            {
+                Plugin.Log.LogError($"Song Browser page update failed: {e}");
+                _nextRefresh = Time.unscaledTime + 5f;
+            }
+        }
+
+        private void SetNavigationScheme()
+        {
+            var entries = new List<NavigationScheme.Entry>
+            {
+                new NavigationScheme.Entry(MenuAction.Up, "Menu.Common.Up", ctx =>
+                {
+                    SetWrapAroundState(!ctx.IsRepeat);
+                    SelectedIndex--;
+                }),
+                new NavigationScheme.Entry(MenuAction.Down, "Menu.Common.Down", ctx =>
+                {
+                    SetWrapAroundState(!ctx.IsRepeat);
+                    SelectedIndex++;
+                }),
+                new NavigationScheme.Entry(MenuAction.Left, "Menu.MusicLibrary.SkipSection", PreviousSection),
+                new NavigationScheme.Entry(MenuAction.Right, "Menu.MusicLibrary.SkipSection", NextSection),
+                new NavigationScheme.Entry(MenuAction.Green, "Menu.Common.Confirm", ConfirmSelected, hide: true),
+                new NavigationScheme.Entry(MenuAction.Red, "Menu.Common.Back", Back, hide: true),
+                new NavigationScheme.Entry(MenuAction.Yellow, "Enum.SortAttribute.Keys", ToggleKeys),
+                new NavigationScheme.Entry(MenuAction.Blue, "Menu.MusicLibrary.SortAndFilter", OpenSortPopup,
+                    onHoldHandler: OpenPartsPopup, holdSeconds: HoldSeconds),
+                new NavigationScheme.Entry(MenuAction.Orange, "Menu.MusicLibrary.MoreOptions", OpenMoreOptions),
+                new NavigationScheme.Entry(MenuAction.Search, "Menu.MusicLibrary.Search", FocusSearch, hide: true),
+            };
+            if (_scheme != null) Navigator.Instance.RemoveScheme(_scheme);
+            _scheme = new NavigationScheme(entries, false);
+            _ = Navigator.Instance.PushScheme(_scheme);
+        }
+
+        private static void Back() => MenuManager.Instance.PopMenu();
+
+        // ------------------------------------------------------------ list
+
+        protected override List<ViewType> CreateViewList()
+        {
+            var list = new List<ViewType>();
+            if (!_ready) return list;
+            var sort = Results.Query?.Sort ?? Plugin.BrowseSort.Value;
+            string section = null;
+            foreach (var song in Results.Visible)
+            {
+                string next = Sections.For(song, sort);
+                if (next != null && next != section)
+                {
+                    list.Add(new SectionRowType(next));
+                    section = next;
+                }
+                list.Add(new SongRowType(this, song));
+            }
+            list.Add(new MoreRowType(this));
+            return list;
+        }
+
+        private void Refresh(bool force)
+        {
+            if (force || Results.Version != _drawnVersion)
+            {
+                Redraw();
+                _drawnVersion = Results.Version;
+            }
+            else if (Services.DownloadsRunning)
+            {
+                RefreshViewsObjects(); // progress on the rows
+            }
+            UpdateHeader();
+            UpdateSidebar();
+        }
+
+        /// <summary>
+        /// Rebuilds the rows. A new search starts at its first song. When a page is appended while "More songs..." is
+        /// selected, the selection moves to the first new song (staying on the "more" row would load page after page);
+        /// otherwise it stays on the same song if that's still listed.
+        /// </summary>
+        private void Redraw()
+        {
+            bool hadRows = ViewList != null && ViewList.Count > 0;
+            string selected = hadRows ? CurrentSelection?.StableId : null;
+            bool wasOnMore = hadRows && CurrentSelection is MoreRowType;
+            int oldIndex = hadRows ? SelectedIndex : 0;
+            int query = Results.SearchNumber;
+            bool newSearch = query != _drawnQuery;
+            _drawnQuery = query;
+
+            RequestViewListUpdate();
+            if (newSearch || !hadRows) SetIndexTo(v => v.IsSelectable);
+            else if (wasOnMore) SetIndexTo(v => v.IsSelectable, Math.Min(oldIndex, ViewList.Count - 1));
+            else if (selected != null) SetIndexTo(v => v.StableId == selected);
+        }
+
+        protected override void OnSelectedIndexChanged()
+        {
+            base.OnSelectedIndexChanged();
+            UpdateSidebar();
+            // Coming near the end of what's loaded asks for the next page (one at a time, never more).
+            if (ViewList != null && SelectedIndex >= ViewList.Count - LoadAheadRows && Results.HasMore && !Results.Loading)
+                _ = Results.LoadMoreAsync();
+        }
+
+        private void UpdateHeader()
+        {
+            var sort = Results.Query?.Sort ?? Plugin.BrowseSort.Value;
+            string sortName = BrowseOptions.Sorts[BrowseOptions.SortIndex(sort)].Label.ToUpperInvariant();
+            var parts = BrowseOptions.FindParts(Plugin.BrowseParts.Value);
+            string text = TextColorer.StyleString("SORTED BY ", MenuData.Colors.HeaderTertiary, 600)
+                          + TextColorer.StyleString(sortName, MenuData.Colors.HeaderSecondary, 600)
+                          + TextColorer.StyleString("   " + parts.Label.ToUpperInvariant(), MenuData.Colors.HeaderTertiary, 500);
+            if (_sortHeaderText != null && _sortHeaderText.text != text) _sortHeaderText.text = text;
+
+            long total = Results.TotalFiltered;
+            string count = TextColorer.StyleString($"{total:N0}", MenuData.Colors.HeaderSecondary, 500) + " "
+                           + TextColorer.StyleString(total == 1 ? "SONG" : "SONGS", MenuData.Colors.HeaderTertiary, 600);
+            if (Results.HiddenCount > 0)
+                count += TextColorer.StyleString($"   {Results.HiddenCount} CONS HIDDEN", MenuData.Colors.HeaderTertiary, 500);
+            if (_songCountText != null && _songCountText.text != count) _songCountText.text = count;
+        }
+
+        private void UpdateSidebar()
+        {
+            if (_sidebar == null) return;
+            var song = (CurrentSelection as SongRowType)?.Song;
+            _sidebar.Show(song);
+            if (song == null) return;
+            var action = ActionFor(song, out var item);
+            switch (action)
+            {
+                case RowAction.Busy:
+                    _sidebar.SetButton(item?.State == DownloadState.Downloading ? "Downloading " + SongRow.Status(action, item) : SongRow.Status(action, item), false);
+                    break;
+                case RowAction.Installed:
+                    _sidebar.SetButton("In Library", false);
+                    break;
+                case RowAction.Update:
+                    _sidebar.SetButton("Update Song", true);
+                    break;
+                case RowAction.Retry:
+                    _sidebar.SetButton("Retry Download", true);
+                    break;
+                case RowAction.OpenExternal:
+                    _sidebar.SetButton("Open Download Link", true);
+                    break;
+                default:
+                    _sidebar.SetButton("Download Song", true);
+                    break;
+            }
+        }
+
+        private void PreviousSection() => JumpSection(-1);
+        private void NextSection() => JumpSection(1);
+
+        /// <summary>
+        /// Right: the first song of the next section. Left: the first song of this section, or of the one before when
+        /// already there. Without sections, the start or end of the list.
+        /// </summary>
+        private void JumpSection(int direction)
+        {
+            if (ViewList == null || ViewList.Count == 0) return;
+            int current = SelectedIndex;
+            if (direction > 0)
+            {
+                for (int i = current + 1; i < ViewList.Count; i++)
+                {
+                    if (ViewList[i] is SectionRowType) { SelectedIndex = Math.Min(i + 1, ViewList.Count - 1); return; }
+                }
+                SelectedIndex = ViewList.Count - 1;
+                return;
+            }
+
+            int header = LastHeaderBefore(current);
+            if (header >= 0 && current > header + 1) { SelectedIndex = header + 1; return; }
+            int previous = header > 0 ? LastHeaderBefore(header) : -1;
+            SelectedIndex = previous >= 0 ? previous + 1 : 0;
+        }
+
+        private int LastHeaderBefore(int index)
+        {
+            for (int i = index - 1; i >= 0; i--)
+                if (ViewList[i] is SectionRowType) return i;
+            return -1;
+        }
+
+        // ------------------------------------------------------------ rows
+
+        /// <summary>The download state shown after the artist; empty when there's nothing to say.</summary>
+        public string RowStatus(SongFile song)
+        {
+            var action = ActionFor(song, out var item);
+            string text = SongRow.Status(action, item);
+            string color = action switch
+            {
+                RowAction.Installed => SongRow.Good,
+                RowAction.Retry => SongRow.Bad,
+                RowAction.Busy => SongRow.Muted,
+                RowAction.Update => SongRow.Warn,
+                RowAction.OpenExternal => SongRow.Muted,
+                _ => null,
+            };
+            string con = song.IsCon == true ? $"<color={SongRow.Warn}><size=70%>RB CON</size></color>  " : "";
+            if (action == RowAction.Download) return con.TrimEnd();
+            return $"{con}<color={color}><size=80%>{text}</size></color>";
+        }
+
+        public string MoreRowText()
+        {
+            if (Results.Loading) return "Loading...";
+            if (Results.Error != null) return SongRow.Escape(Results.Error) + "  (Confirm to try again)";
+            if (Results.HasMore) return "More songs...";
+            if (Results.Visible.Count == 0)
+                return Results.HiddenCount > 0 ? "Only Rock Band CONs found; they're hidden (More Options)." : "No songs found.";
+            return "End of results";
+        }
+
+        public void OnRowClicked(SongRowType row)
+        {
+            if (CurrentSelection == row) Act(row.Song);
+            else SetIndexTo(v => v == row);
+        }
+
+        public void OnMoreClicked()
+        {
+            if (Results.Error != null) _ = Results.RetryAsync();
+            else if (Results.HasMore) _ = Results.LoadMoreAsync();
+        }
+
+        private void ConfirmSelected() => CurrentSelection?.PrimaryButtonClick();
+
+        private void DownloadSelected()
+        {
+            if (CurrentSelection is SongRowType row) Act(row.Song);
+        }
+
+        private static RowAction ActionFor(SongFile song, out DownloadItem item)
+        {
+            item = Services.Queue?.Find(song);
+            return SongRow.Action(song, item, Services.Index?.Find(song));
+        }
+
+        private void Act(SongFile song)
+        {
+            var action = ActionFor(song, out var item);
+            switch (action)
+            {
+                case RowAction.Download:
+                case RowAction.Update:
+                    if (Services.Queue == null || Services.Root != DownloadFolder.Current)
+                    {
+                        Notify.Warning("The download folder isn't ready yet. Try again in a moment.");
+                        _ = Services.OpenFolderAsync(DownloadFolder.Current);
+                        return;
+                    }
+                    Services.Queue.Enqueue(song);
+                    break;
+                case RowAction.Retry:
+                    Services.Queue?.Retry(item);
+                    break;
+                case RowAction.OpenExternal:
+                    string url = item?.ExternalUrl ?? song.ExternalUrl;
+                    if (!string.IsNullOrEmpty(url)) Application.OpenURL(url);
+                    break;
+                case RowAction.Installed:
+                    Notify.Info($"{song.Title} is already downloaded.");
+                    break;
+            }
+            RefreshViewsObjects();
+        }
+
+        // ------------------------------------------------------------ search and filters
+
+        private void Search()
+        {
+            string text = _searchField != null ? _searchField.text.Trim() : "";
+            if (text.Length > 0 && text.Length < 3)
+            {
+                Notify.Info("Type at least 3 letters to search, or clear the search to browse.");
+                return;
+            }
+            _lastSearchText = text;
+            var query = BrowseOptions.Query(text, Plugin.BrowseSort.Value, Plugin.BrowseParts.Value, PageSize);
+            _ = Results.SearchAsync(Services.Source, query);
+        }
+
+        private void OnSearchEdited(string text)
+        {
+            if (text.Trim() != _lastSearchText) Search();
+        }
+
+        private void FocusSearch()
+        {
+            if (_searchField == null) return;
+            _searchField.Select();
+            _searchField.ActivateInputField();
+        }
+
+        /// <summary>The library's focus look on the search box: its border and the dimmed page behind it.</summary>
+        private void UpdateSearchFocus()
+        {
+            if (_searchField == null) return;
+            bool focused = _searchField.isFocused;
+            if (_searchFocusBorder != null && _searchFocusBorder.activeSelf != focused) _searchFocusBorder.SetActive(focused);
+            if (_searchFocusBackground != null && _searchFocusBackground.enabled != focused) _searchFocusBackground.enabled = focused;
+        }
+
+        private void ToggleKeys()
+        {
+            Plugin.BrowseParts.Value = BrowseOptions.ToggleKeys(Plugin.BrowseParts.Value);
+            Notify.Info(BrowseOptions.FindParts(Plugin.BrowseParts.Value).Label);
+            Search();
+        }
+
+        private void OpenSortPopup() => _popup.Show("Sort By...", () => BrowseOptions.Sorts.Select(s =>
+            new BrowserPopup.Item(s.Label, () => { Plugin.BrowseSort.Value = s.Sort; Search(); }, s.Sort == Plugin.BrowseSort.Value)).ToList());
+
+        private void OpenPartsPopup() => _popup.Show("Parts", () => BrowseOptions.Parts.Select(p =>
+            new BrowserPopup.Item(p.Label, () => { Plugin.BrowseParts.Value = p.Id; Search(); }, p.Id == Plugin.BrowseParts.Value)).ToList());
+
+        private void OpenMoreOptions() => _popup.Show("More Options", MoreOptionItems);
+
+        private IReadOnlyList<BrowserPopup.Item> MoreOptionItems()
+        {
+            var items = new List<BrowserPopup.Item>();
+            var song = (CurrentSelection as SongRowType)?.Song;
+            if (song != null)
+            {
+                var action = ActionFor(song, out var item);
+                if (action == RowAction.Busy && item != null)
+                    items.Add(new BrowserPopup.Item("Cancel Download", () => Services.Queue?.Cancel(item)));
+                if (song.DetailUrl.Length > 0)
+                    items.Add(new BrowserPopup.Item($"Open Song Page on {Services.Source.Name}", () => Application.OpenURL(song.DetailUrl)));
+            }
+
+            var parts = BrowseOptions.FindParts(Plugin.BrowseParts.Value);
+            items.Add(new BrowserPopup.Item("Parts: " + parts.Label, OpenPartsPopup, close: false));
+            items.Add(new BrowserPopup.Item("Hide Rock Band CONs: " + (Plugin.HideCons.Value ? "On" : "Off"), () =>
+            {
+                Plugin.HideCons.Value = !Plugin.HideCons.Value;
+                Results.HideCons = Plugin.HideCons.Value;
+            }, close: false));
+
+            string folder = DownloadFolder.Current;
+            items.Add(new BrowserPopup.Item("Download Folder: " + folder, () => FileExplorerHelper.OpenChooseFolder(folder, FolderActions.Change)));
+            if (!DownloadFolder.InYargSongFolders(folder))
+                items.Add(new BrowserPopup.Item("Add Download Folder to YARG's Song Folders", () => FolderActions.Change(folder)));
+            items.Add(new BrowserPopup.Item("Open Download Folder", FolderActions.Open));
+            return items;
+        }
+    }
+
+    /// <summary>The download folder actions shared by the page's popups.</summary>
+    internal static class FolderActions
+    {
+        private static bool _busy;
+
+        public static void Open()
+        {
+            string folder = DownloadFolder.Current;
+            if (!System.IO.Directory.Exists(folder))
+            {
+                Notify.Info("The download folder doesn't exist yet. It's created with the first download.");
+                return;
+            }
+            FileExplorerHelper.OpenFolder(folder);
+        }
+
+        public static async void Change(string input)
+        {
+            if (_busy || string.IsNullOrWhiteSpace(input)) return;
+            if (BrowserServices.Instance.DownloadsRunning)
+            {
+                Notify.Warning("Wait for the downloads to finish before changing the download folder.");
+                return;
+            }
+            _busy = true;
+            try
+            {
+                var outcome = await DownloadFolder.Use(input);
+                if (outcome.Error != null) Notify.Error(outcome.Error);
+                else
+                {
+                    Notify.Success($"Downloads go to {outcome.Path}." + (outcome.Note != null ? " " + outcome.Note : ""));
+                    await BrowserServices.Instance.OpenFolderAsync(outcome.Path);
+                }
+            }
+            catch (Exception e)
+            {
+                Plugin.Log.LogError($"Changing the download folder failed: {e}");
+                Notify.Error("Changing the download folder failed. Details are in the BepInEx log.");
+            }
+            finally
+            {
+                _busy = false;
+            }
+        }
+    }
+}

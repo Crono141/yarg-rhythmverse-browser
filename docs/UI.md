@@ -1,5 +1,7 @@
 # Song Browser UI
 
+**Built in 0.4.0** (2026-12-19): the page is now a clone of the music library page; details in docs/HOOKS.md ("The Song Browser page").
+
 Crono141, 2026-12-19, after using 0.2.0 (the Profiles-page layout): the browser should look and work like YARG's **music library**, not the Profiles page.
 
 ## What Crono141 asked for

@@ -31,6 +31,8 @@ namespace YargSongBrowser.Sources.Rhythmverse
         private readonly HttpClient _http;
         private readonly ResponseCache _cache;
         private readonly SemaphoreSlim _oneAtATime = new SemaphoreSlim(1, 1);
+        /// <summary>Album art has its own one-at-a-time queue, so a slow image never holds up a page of results.</summary>
+        private readonly SemaphoreSlim _oneArtAtATime = new SemaphoreSlim(1, 1);
 
         /// <summary>The last response body received from Rhythmverse (not from the cache), for saving test fixtures.</summary>
         public string LastResponse { get; private set; }
@@ -85,6 +87,50 @@ namespace YargSongBrowser.Sources.Rhythmverse
         }
 
         // ------------------------------------------------------------ requests
+
+        /// <summary>
+        /// The album art for a song, cached for <see cref="ResponseCache.ArtMaxAge"/>. Only images on rhythmverse.co are
+        /// fetched; anything else, or no art, gives null.
+        /// </summary>
+        public async Task<byte[]> GetAlbumArtAsync(SongFile song, CancellationToken cancel = default)
+        {
+            string url = song?.AlbumArtUrl ?? "";
+            if (!IsOwnImage(url)) return null;
+            string cacheKey = "ART " + url;
+            var cached = _cache?.GetBytes(cacheKey, ResponseCache.ArtMaxAge);
+            if (cached != null) return cached;
+
+            await _oneArtAtATime.WaitAsync(cancel).ConfigureAwait(false);
+            try
+            {
+                using (var response = await _http.GetAsync(url, cancel).ConfigureAwait(false))
+                {
+                    if (!response.IsSuccessStatusCode) return null;
+                    var bytes = await response.Content.ReadAsByteArrayAsync().ConfigureAwait(false);
+                    if (bytes.Length == 0 || bytes.Length > MaxArtBytes) return null;
+                    _cache?.PutBytes(cacheKey, bytes);
+                    return bytes;
+                }
+            }
+            catch (HttpRequestException)
+            {
+                return null;
+            }
+            catch (TaskCanceledException) when (!cancel.IsCancellationRequested)
+            {
+                return null; // timed out
+            }
+            finally
+            {
+                _oneArtAtATime.Release();
+            }
+        }
+
+        private const int MaxArtBytes = 8 * 1024 * 1024;
+
+        public static bool IsOwnImage(string url) =>
+            Uri.TryCreate(url, UriKind.Absolute, out var uri) && uri.Scheme == Uri.UriSchemeHttps &&
+            (uri.Host == "rhythmverse.co" || uri.Host.EndsWith(".rhythmverse.co", StringComparison.Ordinal));
 
         public static bool IsSearch(SearchQuery query) => (query.Text ?? "").Trim().Length >= MinSearchLength;
 
@@ -185,6 +231,7 @@ namespace YargSongBrowser.Sources.Rhythmverse
         {
             _http.Dispose();
             _oneAtATime.Dispose();
+            _oneArtAtATime.Dispose();
         }
     }
 }

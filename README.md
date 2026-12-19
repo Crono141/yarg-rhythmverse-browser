@@ -2,7 +2,7 @@
 
 A BepInEx 5 plugin for [YARG](https://github.com/YARC-Official/YARG) that will add a **Song Browser** screen to YARG's own menus: search, filter and sort song sites' YARG-compatible songs (first [Rhythmverse](https://rhythmverse.co); Chorus Encore and others later), download them into a songs folder, and play them without leaving the game, with a guitar, drums or a keyboard.
 
-**Status: browsing and downloading in game, 2026-12-19.** The main menu's **Song Browser** entry opens a page that lists songs from Rhythmverse (most downloaded or newest, by instrument, or by search), with formats YARG can always play ranked above Rock Band CONs (which can be hidden). Green downloads the selected song into the download folder set on the same page, which is added to YARG's song folders. For now a downloaded song shows up after refreshing the music library; Phase 3 makes that automatic and flags CONs with encrypted audio. Phase 0 passed on nightly b4509; the page and folder setting passed on nightly. The song source and downloads also work from a terminal:
+**Status: the Song Browser looks like YARG's music library, 2026-12-19 (nightly only).** The main menu's **Song Browser** entry opens a copy of the music library page listing songs from Rhythmverse: sorted the way the library sorts (Song, Artist, Charter, Duration, Year, Date Added, plus Most Downloaded) with section headers, Full Band by default (Yellow adds keys), and the library's sidebar filled before download (album art, source, charter, album, genre, year, length, rating, difficulty rings) with a **Download Song** button. Settings are under Orange (More Options). A downloaded song shows up after refreshing the music library until Phase 3. The song source and downloads also work from a terminal:
 
 ```bash
 dotnet run --project tools/SongQuery -- search "Iron Maiden" --instrument drums
@@ -55,7 +55,7 @@ dotnet run --project tools/RefCheck -- src/bin/Release/netstandard2.1/YargSongBr
 ## Layout
 
 - `src/Plugin.cs`: BepInEx entry point, config and startup checks.
-- `src/UI/`: the Song Browser page (`SongBrowserPage.cs`, cloned from YARG's Profiles page) and its main-menu entry (`MenuEntry.cs`). `src/Browse/`: the result list (paging, ranking, hiding CONs) and row text, without Unity, tested in `tests/`.
+- `src/UI/Library/`: the Song Browser page, a clone of YARG's music library page driven by the plugin (list, sidebar, popups); `src/UI/MenuEntry.cs`: its main-menu entry. `src/Browse/`: the result list (paging, ranking, hiding CONs) and row text, without Unity, tested in `tests/`.
 - `src/Game/BrowserServices.cs`: the source, results and download queue, kept for the whole session.
 - `src/Game/`: everything that touches YARG. `HookTargets.cs` lists every YARG internal used; `HookChecker.cs` checks them; `YargProbe.cs` reads YARG's public state.
 - `src/Sources/`: song sources behind one interface (`ISongSource`: search and download), the shared models and the disk cache. `src/Sources/Rhythmverse/`: the Rhythmverse source (its website API client, parser, dictionary and downloader). `src/Downloads/`: the download queue, installer and installed-songs index, the same for every source. None of these reference Unity or YARG; all are tested in `tests/`.

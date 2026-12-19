@@ -23,6 +23,8 @@ namespace YargSongBrowser.Browse
         private bool _hideCons;
 
         public SearchQuery Query { get; private set; }
+        /// <summary>Goes up with each new search (not with each page), so the UI can tell a new list from a longer one.</summary>
+        public int SearchNumber => _generation;
         public ISongSource Source { get; private set; }
 
         /// <summary>The rows to show, in order.</summary>

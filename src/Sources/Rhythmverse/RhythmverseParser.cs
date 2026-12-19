@@ -113,6 +113,8 @@ namespace YargSongBrowser.Sources.Rhythmverse
                 // Rock Band formats are CONs (rb3xbox, and the other rb*/tbrb* consoles); Clone Hero (ch) and rv aren't.
                 IsCon = format.Length == 0 ? (bool?) null : format.StartsWith("rb", StringComparison.Ordinal) || format.StartsWith("tbrb", StringComparison.Ordinal),
                 GameSource = Str(f, "gamesource"),
+                Origin = Str(f, "source"),
+                Rating = Str(d, "rating").ToLowerInvariant(),
                 SizeBytes = Long(f, "size"),
                 Downloads = Long(f, "downloads") ?? Long(d, "downloads"),
                 Uploader = FirstNonEmpty(Name(f["user"]), Name(f["author"])),

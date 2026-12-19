@@ -24,6 +24,12 @@ namespace YargSongBrowser.Sources
         string Name { get; }
 
         Task<SongPage> SearchAsync(SearchQuery query, CancellationToken cancel = default);
+
+        /// <summary>
+        /// The song's album art as image bytes (PNG or JPEG), or null if it has none. Only for the song the player has
+        /// selected; sources cache it.
+        /// </summary>
+        Task<byte[]> GetAlbumArtAsync(SongFile song, CancellationToken cancel = default);
     }
 
     /// <summary>The file isn't hosted by its source (e.g. Google Drive): for now it has to be opened in a browser.</summary>

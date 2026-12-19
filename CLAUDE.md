@@ -25,7 +25,7 @@ dotnet run --project tools/SongQuery -- search "Iron Maiden" --instrument drums
 - Every network and file call is async and off Unity's main thread; touch YARG and UI only on the main thread.
 - Every YARG internal used goes in `src/Game/HookTargets.cs` and `docs/HOOKS.md`. Reflection lookups and Harmony patches check their target first and fail soft: a missing target switches its feature off and is logged.
 - YARG-facing code that names YARG types directly sits in `NoInlining` methods (`src/Game/YargProbe.cs` pattern).
-- One DLL serves nightly and stable: where their signatures differ, call through reflection (`src/UI/NavSchemes.cs`) or pick by what the scene has (`src/UI/ProfilesTemplate.cs`), and run RefCheck on the nightly-built DLL against stable before shipping. A clean Mono JIT run proves nothing here: Mono resolves members lazily.
+- The Song Browser page is **nightly only** (Crono141, 2026-12-19): it's a clone of nightly's music library page and calls nightly signatures directly. The rest of the plugin should keep loading on stable; the page failing to build there is logged, not thrown. RefCheck against stable lists what the page uses that stable lacks. A clean Mono JIT run proves nothing here: Mono resolves members lazily.
 - `src/Sources/`, `src/Downloads/` and `src/Browse/` stay free of Unity and YARG references so they can be tested outside the game. A new source implements `ISongSource` and goes in `src/Sources/<Name>/`.
 - A file that starts from another project's code gets a header comment naming the source repo and file, and `THIRD_PARTY_NOTICES.md` is updated in the same commit.
 - Commit at the end of each checklist item. Don't start a phase before Crono141 has passed the previous phase's check.

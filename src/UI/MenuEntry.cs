@@ -62,7 +62,7 @@ namespace YargSongBrowser.UI
         [MethodImpl(MethodImplOptions.NoInlining)]
         private static void AddPageAndEntry(object instance)
         {
-            if (!SongBrowserPage.Create(MenuManager.Instance)) return;
+            if (!Library.SongBrowserMenu.Create(MenuManager.Instance)) return;
             Inject((MainMenu) instance);
         }
 
@@ -100,7 +100,7 @@ namespace YargSongBrowser.UI
             // Persistent (serialized) listeners can't be removed, so replace the events outright.
             var nav = clone.GetComponent<NavigatableButton>();
             OnClick(nav) = new Button.ButtonClickedEvent();
-            nav.SetOnClickEvent(() => MenuManager.Instance.PushMenu(SongBrowserPage.MenuId));
+            nav.SetOnClickEvent(() => MenuManager.Instance.PushMenu(Library.SongBrowserMenu.MenuId));
             foreach (var unityButton in clone.GetComponentsInChildren<Button>(true))
                 unityButton.onClick = new Button.ButtonClickedEvent();
 
