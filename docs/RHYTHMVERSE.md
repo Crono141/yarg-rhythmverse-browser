@@ -1,0 +1,94 @@
+# Rhythmverse API, as used
+
+Rhythmverse has no published developer API yet. Its website runs on JSON endpoints that work without signing in, and the plugin uses those, all through `src/Rhythmverse/` (no Unity or YARG references). Everything here was checked live on **2026-12-19** with `tools/RvQuery`; the saved responses are in `tests/fixtures/*.real.json`. It's undocumented and can change without notice: when it does, save new responses next to the old ones and add tests.
+
+Rhythmverse's about page promises a documented, token-based API. The client is built to be swapped for it.
+
+## Etiquette (required)
+
+`robots.txt` disallows everything for every user agent, so the plugin only makes requests a player triggers, never crawls or prefetches beyond the next page, sends one list or search request at a time, and caches pages (10 minutes) and the dictionary (1 day) on disk. It sends a normal browser User-Agent, as the handoff asks. Developers: keep live calls to a handful, like a player would.
+
+## Endpoints (base `https://rhythmverse.co`)
+
+| Method | Path | Use |
+|---|---|---|
+| POST | `/api/yarg/songfiles/list` | Browse the YARG-compatible catalog, paged and sorted, with filters |
+| POST | `/api/yarg/songfiles/search/live` | The same plus `text`; **needs 3+ characters**, so shorter text browses the list instead |
+| GET | `/api/yarg/dictionary/list?_=<timestamp>` | Labels for filter codes; without the cache-buster it sometimes returns HTML |
+| POST | `/api/yarg/filters/list/for_form` | Which filters exist, and their control type |
+
+POSTs are form-encoded. The client also sends `X-Requested-With: XMLHttpRequest` and a JSON `Accept`, like the site's own pages.
+
+Request fields: `sort[0][sort_by]`, `sort[0][sort_order]` (`DESC`/`ASC`), `data_type=full`, `page` (from 1), `records` (1-100), `text` (search only), and filters as plain top-level fields (`instrument=drums`; several values as `genre[]=metal&genre[]=rock`).
+
+### Sorting
+
+| `sort_by` | Result |
+|---|---|
+| `update_date` | newest first (the default) |
+| `downloads` | most downloaded first (verified: 27555, 23373, 21009, ...) |
+| `title`, `artist` | **ignored**: both give the same unsorted order |
+| `artist_s` | changes the order, but not alphabetically |
+
+So the handoff's "sort by artist or title" can't come from the API today. Options: sort the fetched page on our side (only correct within a page), or wait for the official API.
+
+## Response
+
+`{ status: "success", data: { records: { total_available, total_filtered, returned }, pagination: { start, records, page }, songs: [ { data, file } ], _debug_timing_ms } }`
+
+- **No results is `songs: false`**, not an empty list.
+- Numbers often arrive as strings (`pagination.records: "10"`), and fields are often missing or null. The parser coerces every field on its own (YARGLE's approach).
+- `total_available` was 207,423 YARG-compatible files; a plain browse matched 142,435 of them (the list endpoint applies some default filtering).
+- Some rows have an empty artist and title. They still have a file id and are kept; the browse page should show them sensibly.
+
+`data` is the song (aggregated across all its versions): `song_id`, `artist`, `title`, `album`, `year`, `genre`, `subgenre`, `song_length` (seconds), `album_art` (site-relative path), `diff_*` for every instrument any version has, ranks, ratings, and more.
+
+`file` is one chart file:
+
+| Field | Notes |
+|---|---|
+| `file_id` | 32 hex characters. Rows without one are skipped |
+| `charter` | often **null**: then use `author.name` |
+| `author` | an **object**: `{ member_id, id, author_uuid, name, shortname, ... }` |
+| `user` | uploader's short name |
+| `gameformat` | `rb3xbox` (Rock Band CON), `ch` (Clone Hero zip/7z), `rv`, ... |
+| `size`, `downloads` | numbers (sometimes strings) |
+| `diff_*` | **use these, not the song's**: only the instruments this file has. -1 = not charted. Higher = harder (0 to 6/7 seen) |
+| `difficulties` | per instrument, which of e/m/h/x exist: `{ drums: { e: 1, m: 1, h: 1, x: 1, all: 1 } }` |
+| `upload_date`, `release_date`, `record_created` | `0000-00-00 ...` is a placeholder |
+| `file_updated` | for update detection |
+| `gamefile_hash`, `gameplay_file_hash` | Rhythmverse's hashes of the file |
+| `download_url` | site-relative, e.g. `/download_file/<user>/<file_id>/<name>` |
+| `download_page_url_full` | the **download page** (`/download/<file_id>`) |
+| `file_url` | the song file's own page (`/songfile/<file_id>`): link this to credit the charter |
+| `external_url` | set (often Google Drive, sometimes with spaces around it) when the file isn't hosted on Rhythmverse |
+| `file_title`, `file_artist`, ... | the file's own copy of the song fields; the parser falls back to them |
+| `deleted`, `hidden`, `retired`, `withdrawn_notice`, `wip` | present; not used yet. Check what they mean before showing or hiding files by them |
+
+In the "Iron Maiden" + drums sample, **5 of 10 files were on Google Drive** (4 folders, 1 single file), far more than the handoff's 9% from a general browse. Google Drive support matters more than expected for searches of older catalog songs.
+
+## Dictionary
+
+`data.filters.<key>` maps codes to labels: `genre` (29), `rating`, `gender`, `vocal_parts`, `instruments_list` (bass, drums, guitar, guitar_coop, keys, probass, proguitar, prokeys, vocals), `audio`, `audio_type`, `song_length` (short_range ... epic_range), `difficulties` (e/m/h/x → Easy ... Expert), `vocals`, `decade`, `year`, `update_policy`. `data.filters.gameformats.<format>` describes each format; `yarg.instruments` lists YARG's instruments. `data.game_specific.difficulties` names the four difficulties. No tier names for the numeric difficulties.
+
+`RhythmverseDictionary` types the useful parts: `Labels(key)`, `Instruments`, `YargInstruments`, `GameFormats`.
+
+## Filters list
+
+`data.types.<key>` is the control the site uses: `select2` (genre, instrument, decade, difficulties, rating, song_length, tier, tierinstrument, vocal_parts, audio, gender), `checkbox` (fullband, analysis flags), `input`, `radio` (vocals), or null (artist, album, author, year, source, group).
+
+## Trying it
+
+```bash
+dotnet run --project tools/RvQuery -- search "Iron Maiden" --instrument drums
+```
+
+```bash
+dotnet run --project tools/RvQuery -- search --sort downloads --records 10
+```
+
+```bash
+dotnet run --project tools/RvQuery -- dictionary
+```
+
+`--save file.json` writes the raw response (for a new test fixture) and skips the cache.

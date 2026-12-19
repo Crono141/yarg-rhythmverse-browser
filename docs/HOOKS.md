@@ -192,6 +192,7 @@ Harmony patches planned so far, each with its reason:
 - **Can YargNetplay's in-memory add take a CON?** No, `.sng` only. A single-folder `CacheHandler.RunScan` handles CONs and everything else (tested outside the game; see `docs/LIBRARY.md`).
 - **Does YARG have an on-screen keyboard?** No. It becomes a separate plugin that works on every YARG text field, including ours: `docs/TEXT-INPUT.md`.
 - **Will encrypted CONs play?** No. YARG accepts only unencrypted moggs (`0x0A`, or YARG's `0xF0`) and leaves other songs out of the library. The plugin flags them after download. Nautilus isn't needed and doesn't run headless on Linux (`docs/LIBRARY.md`).
-- Still open: `sort_by` values, whether `rv` zips need anything YARG can't read, and the developer token.
+- **Which `sort_by` values work?** Only `update_date` and `downloads`; `title` and `artist` are ignored (`docs/RHYTHMVERSE.md`).
+- Still open: whether `rv` zips need anything YARG can't read, and the developer token.
 - New: what `Localize.Key` returns for an unknown key, for help-bar labels (Phase 4).
 - New: prefab child paths on Crono141's exact build, from a hierarchy dump (Phase 4).

@@ -7,7 +7,11 @@ BepInEx 5 plugin (`netstandard2.1`) that adds a Rhythmverse browser to YARG's me
 ```bash
 dotnet build src -c Release                                          # needs local.props (copy local.props.example)
 dotnet run --project tools/HookAudit -- "<YARG>/YARG_Data/Managed"   # every YARG internal used, offline
+dotnet test tests                                                    # Rhythmverse client, parser, cache
+dotnet run --project tools/RvQuery -- search "Iron Maiden" --instrument drums
 ```
+
+- The cloud environment "YARG plugins" allows rhythmverse.co. Keep live calls to a handful (robots.txt disallows crawling); prefer the saved responses in `tests/fixtures/`. API notes: `docs/RHYTHMVERSE.md`.
 
 - The build compiles against an installed YARG's `YARG_Data/Managed`, never YARG's source. Never commit those DLLs; every reference is `Private="false"`.
 - `BepInExCoreDir` builds without `nuget.bepinex.dev` (point it at a `BepInEx/core` folder).
