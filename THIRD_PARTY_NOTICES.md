@@ -11,9 +11,36 @@ Used in:
 - `src/YargRhythmverseBrowser.csproj`, `Directory.Build.props`, `local.props.example`: building against an installed YARG's assemblies through a git-ignored `local.props`, and the deploy step.
 - `src/Game/YargProbe.cs`: keeping YARG-facing calls in `NoInlining` methods so a renamed YARG member fails at a catchable call site.
 
+## YARGLE
+
+<https://github.com/djrobson5/YARGLE>, MIT license.
+
+Used in `src/Rhythmverse/RhythmverseParser.cs` (and the client's request headers and list-vs-search rule in `RhythmverseClient.cs`): the lenient response envelope, per-field coercion, and which fields to read from the song versus the file, adapted from YARGLE's `src-tauri/src/rhythmverse.rs`.
+
+```
+MIT License
+
+Copyright (c) 2026 djrobson5
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+```
+
 ## Planned
 
-These MIT projects are the planned sources for later phases. Their copyright lines go here, with the full MIT text, when code from them is first added:
-
-- YargNetplay, <https://github.com/Johnnycyan/YargNetplay>: Copyright (c) 2026 Johnnycyan
-- YARGLE, <https://github.com/djrobson5/YARGLE>: Copyright (c) 2026 djrobson5
+- YargNetplay, <https://github.com/Johnnycyan/YargNetplay> (MIT, Copyright (c) 2026 Johnnycyan): the planned source for Phases 3 and 4. Its full MIT text goes here when code from it is first added.

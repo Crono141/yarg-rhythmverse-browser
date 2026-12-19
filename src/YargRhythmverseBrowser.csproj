@@ -63,6 +63,8 @@
     <Reference Include="UnityEngine" HintPath="$(YargManagedDir)/UnityEngine.dll" Private="false" />
     <Reference Include="UnityEngine.CoreModule" HintPath="$(YargManagedDir)/UnityEngine.CoreModule.dll" Private="false" />
     <Reference Include="UniTask" HintPath="$(YargManagedDir)/UniTask.dll" Private="false" />
+    <!-- The Rhythmverse client parses JSON with the Newtonsoft.Json that YARG ships. -->
+    <Reference Include="Newtonsoft.Json" HintPath="$(YargManagedDir)/Newtonsoft.Json.dll" Private="false" />
   </ItemGroup>
 
   <Target Name="DeployToYarg" AfterTargets="Build" Condition="'$(YargInstallDir)' != ''">
