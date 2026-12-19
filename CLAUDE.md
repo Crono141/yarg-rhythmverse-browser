@@ -1,6 +1,6 @@
 # YARG Rhythmverse Browser
 
-BepInEx 5 plugin (`netstandard2.1`) that adds a Rhythmverse browser to YARG's menus. **Nightly YARG is the main target**; keep stable building from the same DLL while that's cheap. The plan, phases and Rhythmverse API notes are in the handoff doc ("YARG Rhythmverse Browser — Claude Code handoff"); `docs/HOOKS.md` has YARG's hook points, `docs/TEXT-INPUT.md` the on-screen keyboard design, `docs/LIBRARY.md` downloads, scanning and CONs. Read them before writing UI or hook code.
+BepInEx 5 plugin (`netstandard2.1`) that adds a Rhythmverse browser to YARG's menus. **Nightly YARG is the main target**; keep stable building from the same DLL while that's cheap. The plan, phases and Rhythmverse API notes are in the handoff doc ("YARG Rhythmverse Browser — Claude Code handoff"); `docs/HOOKS.md` has YARG's hook points, `docs/TEXT-INPUT.md` how the search box works with the separate keyboard plugin (Crono141/yarg-onscreen-keyboard), `docs/LIBRARY.md` downloads, scanning and CONs. Read them before writing UI or hook code.
 
 ## Build and check
 

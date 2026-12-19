@@ -41,7 +41,7 @@ dotnet run --project tools/HookAudit -- "<YARG folder>/YARG_Data/Managed"
 - `src/Game/`: everything that touches YARG. `HookTargets.cs` lists every YARG internal used; `HookChecker.cs` checks them; `YargProbe.cs` reads YARG's public state.
 - `tools/HookAudit/`: the offline hook check.
 - `docs/HOOKS.md`: YARG's hook points and how they differ between versions. `docs/INSTALL.md`: installing.
-- `docs/TEXT-INPUT.md`: the on-screen keyboard for guitar, gamepad and drums (a separate plugin). `docs/LIBRARY.md`: where downloads go, single-folder scans, CON files.
+- `docs/TEXT-INPUT.md`: how the browser works with the on-screen keyboard plugin ([Crono141/yarg-onscreen-keyboard](https://github.com/Crono141/yarg-onscreen-keyboard)). `docs/PLUGIN-MANAGER.md`: a planned tool that reinstalls BepInEx and plugins after YARG updates. `docs/LIBRARY.md`: where downloads go, single-folder scans, CON files.
 - `reference/`: prior-art repos cloned for reading (git-ignored).
 
 ## Built on the work of
