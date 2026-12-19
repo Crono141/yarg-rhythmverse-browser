@@ -153,7 +153,7 @@ namespace YargSongBrowser.Downloads
         private async Task RunAsync(DownloadItem item, CancellationToken cancel)
         {
             var installed = _index.Find(item.Song);
-            if (installed != null)
+            if (installed != null && !installed.IsOutdated(item.Song)) // an outdated copy is downloaded again and replaced
             {
                 item.Folder = installed.Folder;
                 Set(item, DownloadState.AlreadyInstalled);

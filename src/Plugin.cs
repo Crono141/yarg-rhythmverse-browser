@@ -7,6 +7,7 @@ using HarmonyLib;
 using UnityEngine;
 using YargSongBrowser.Downloads;
 using YargSongBrowser.Game;
+using YargSongBrowser.Sources;
 using YargSongBrowser.UI;
 
 namespace YargSongBrowser
@@ -49,6 +50,11 @@ namespace YargSongBrowser
         /// <summary>Writes YARG's menu hierarchy to BepInEx/song-browser-menu-dump.txt when the main menu loads.</summary>
         internal static ConfigEntry<bool> DumpMenus { get; private set; }
 
+        /// <summary>The Song Browser's last choices, kept between sessions.</summary>
+        internal static ConfigEntry<string> BrowseInstrument { get; private set; }
+        internal static ConfigEntry<SongSort> BrowseSort { get; private set; }
+        internal static ConfigEntry<bool> HideCons { get; private set; }
+
         private Harmony _harmony;
 
         private void Awake()
@@ -58,6 +64,11 @@ namespace YargSongBrowser
 
             FolderSetting = Config.Bind("Downloads", "Folder", DownloadFolderRules.DefaultFolder(),
                 "Where downloaded songs go. Change it on the Song Browser page, which also adds it to YARG's song folders.");
+            BrowseInstrument = Config.Bind("Browse", "Instrument", "",
+                "Only list songs charted for this instrument (guitar, bass, drums, vocals, keys); empty for any.");
+            BrowseSort = Config.Bind("Browse", "Sort", SongSort.MostDownloaded, "How results are ordered.");
+            HideCons = Config.Bind("Browse", "HideRockBandCons", false,
+                "Leave Rock Band CON files out of the results. Their audio may be encrypted, which YARG can't play.");
             DumpMenus = Config.Bind("Debug", "DumpMenus", false,
                 "Write YARG's menu hierarchy to BepInEx/" + HierarchyDump.FileName + " each time the main menu loads.");
 
@@ -74,6 +85,7 @@ namespace YargSongBrowser
 
         private void Update()
         {
+            AnnounceFinishedDownloads();
             if (_disabled || Time.unscaledTime < _nextPoll) return;
             _nextPoll = Time.unscaledTime + PollInterval;
 
@@ -87,6 +99,36 @@ namespace YargSongBrowser
                 // (MissingFieldException, MissingMethodException, TypeLoadException).
                 _disabled = true;
                 Logger.LogError($"Reading YARG failed, so this YARG version is probably unsupported. The plugin is now idle. {e}");
+            }
+        }
+
+        /// <summary>Toasts for downloads that finished on the queue's worker threads, here on the main thread.</summary>
+        private static void AnnounceFinishedDownloads()
+        {
+            var services = BrowserServices.Existing;
+            if (services == null) return;
+            while (services.TakeFinished(out var item))
+            {
+                try
+                {
+                    string name = $"{item.Song.Artist} - {item.Song.Title}";
+                    switch (item.State)
+                    {
+                        case Downloads.DownloadState.Installed:
+                            Notify.Success($"Downloaded {name}. Refresh the music library to play it.");
+                            break;
+                        case Downloads.DownloadState.External:
+                            Notify.Info($"{name} is hosted on another site. Choose Open Link to get it in your web browser.");
+                            break;
+                        case Downloads.DownloadState.Failed:
+                            Notify.Error($"Couldn't download {name}: {item.Error}");
+                            break;
+                    }
+                }
+                catch (Exception e)
+                {
+                    Log.LogWarning($"Download notification failed: {e.Message}");
+                }
             }
         }
 

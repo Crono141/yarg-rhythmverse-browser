@@ -1,0 +1,150 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Threading;
+using System.Threading.Tasks;
+using YargSongBrowser.Sources;
+
+namespace YargSongBrowser.Browse
+{
+    /// <summary>
+    /// The Song Browser's result list, without Unity: the current search, the pages loaded so far, and what to show.
+    /// Each page is ranked with formats YARG can always play first and Rock Band CONs (whose audio may be encrypted)
+    /// last; ranking stays within a page so loading the next page never moves rows the player has already seen.
+    /// CONs can be hidden altogether. Only one request runs at a time: a new search cancels the one before, and a
+    /// late answer to an old search is dropped.
+    /// </summary>
+    public sealed class BrowseResults
+    {
+        private readonly List<SongFile> _loaded = new List<SongFile>();
+        private readonly HashSet<string> _keys = new HashSet<string>(StringComparer.Ordinal);
+        private CancellationTokenSource _cancel;
+        private int _generation;
+        private bool _hideCons;
+
+        public SearchQuery Query { get; private set; }
+        public ISongSource Source { get; private set; }
+
+        /// <summary>The rows to show, in order.</summary>
+        public IReadOnlyList<SongFile> Visible { get; private set; } = Array.Empty<SongFile>();
+
+        public bool Loading { get; private set; }
+        /// <summary>Why the last request failed, for the player; null if it didn't.</summary>
+        public string Error { get; private set; }
+        public long TotalFiltered { get; private set; }
+        public bool HasMore { get; private set; }
+        /// <summary>How many loaded rows <see cref="HideCons"/> is hiding.</summary>
+        public int HiddenCount { get; private set; }
+        /// <summary>Changes whenever anything shown changes, so the UI knows when to redraw.</summary>
+        public int Version { get; private set; }
+        /// <summary>True once the first page of the current search has come back (or failed).</summary>
+        public bool Started => Query != null;
+
+        public bool HideCons
+        {
+            get => _hideCons;
+            set
+            {
+                if (_hideCons == value) return;
+                _hideCons = value;
+                Rebuild();
+            }
+        }
+
+        /// <summary>Starts a new search from page 1, cancelling any request still running.</summary>
+        public Task SearchAsync(ISongSource source, SearchQuery query)
+        {
+            _cancel?.Cancel();
+            _cancel = new CancellationTokenSource();
+            int generation = ++_generation;
+            Source = source;
+            Query = Copy(query, 1);
+            _loaded.Clear();
+            _keys.Clear();
+            TotalFiltered = 0;
+            HasMore = false;
+            Error = null;
+            Rebuild();
+            return LoadAsync(Query, generation, _cancel.Token);
+        }
+
+        /// <summary>Loads the next page of the current search, if there is one and nothing is loading.</summary>
+        public Task LoadMoreAsync()
+        {
+            if (Query == null || Loading || !HasMore || Error != null) return Task.CompletedTask;
+            var next = Copy(Query, Query.Page + 1);
+            Query = next;
+            return LoadAsync(next, _generation, _cancel.Token);
+        }
+
+        /// <summary>Tries the last request again after an error.</summary>
+        public Task RetryAsync()
+        {
+            if (Query == null || Loading || Error == null) return Task.CompletedTask;
+            Error = null;
+            return LoadAsync(Query, _generation, _cancel.Token);
+        }
+
+        private async Task LoadAsync(SearchQuery query, int generation, CancellationToken cancel)
+        {
+            Loading = true;
+            Version++;
+            SongPage page = null;
+            string error = null;
+            try
+            {
+                // Off the caller's thread: parsing a page is work the game's main thread shouldn't do.
+                page = await Task.Run(() => Source.SearchAsync(query, cancel), cancel);
+            }
+            catch (OperationCanceledException)
+            {
+                return; // a newer search took over; it owns Loading now
+            }
+            catch (SourceException e)
+            {
+                error = e.Message;
+            }
+            catch (Exception e)
+            {
+                error = "Something went wrong: " + e.Message;
+            }
+
+            if (generation != _generation) return;
+            Loading = false;
+            if (error != null)
+            {
+                Error = error; // Query still names the failed page, so Retry asks for it again
+                Version++;
+                return;
+            }
+
+            TotalFiltered = page.TotalFiltered;
+            HasMore = page.HasMore && page.Songs.Count > 0;
+            foreach (var song in Rank(page.Songs))
+                if (_keys.Add(song.Key)) _loaded.Add(song);
+            Rebuild();
+        }
+
+        /// <summary>Formats YARG can always play first, then CONs, each in the source's order.</summary>
+        public static IEnumerable<SongFile> Rank(IEnumerable<SongFile> songs) => songs
+            .Select((song, index) => (song, index))
+            .OrderBy(x => x.song.IsCon == true ? 1 : 0)
+            .ThenBy(x => x.index)
+            .Select(x => x.song);
+
+        private void Rebuild()
+        {
+            var visible = _hideCons ? _loaded.Where(s => s.IsCon != true).ToList() : _loaded.ToList();
+            HiddenCount = _loaded.Count - visible.Count;
+            Visible = visible;
+            Version++;
+        }
+
+        private static SearchQuery Copy(SearchQuery query, int page)
+        {
+            var copy = new SearchQuery { Text = query.Text ?? "", Page = page, Records = query.Records, Sort = query.Sort };
+            foreach (var pair in query.Filters) copy.Filters[pair.Key] = new List<string>(pair.Value);
+            return copy;
+        }
+    }
+}

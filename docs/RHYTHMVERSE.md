@@ -19,6 +19,8 @@ Rhythmverse's about page promises a documented, token-based API. The client is b
 
 POSTs are form-encoded. The client also sends `X-Requested-With: XMLHttpRequest` and a JSON `Accept`, like the site's own pages.
 
+Filtering by format isn't possible: `gameformat=ch` is refused with "Parameter 'gameformat' is not accepted at this path" (tried 2026-12-19). The browser ranks and hides CONs itself.
+
 Request fields: `sort[0][sort_by]`, `sort[0][sort_order]` (`DESC`/`ASC`), `data_type=full`, `page` (from 1), `records` (1-100), `text` (search only), and filters as plain top-level fields (`instrument=drums`; several values as `genre[]=metal&genre[]=rock`).
 
 ### Sorting

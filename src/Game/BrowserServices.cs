@@ -1,0 +1,94 @@
+using System;
+using System.Collections.Concurrent;
+using System.IO;
+using System.Linq;
+using System.Threading.Tasks;
+using YargSongBrowser.Browse;
+using YargSongBrowser.Downloads;
+using YargSongBrowser.Sources;
+using YargSongBrowser.Sources.Rhythmverse;
+
+namespace YargSongBrowser.Game
+{
+    /// <summary>
+    /// What the Song Browser page works with, kept for the whole session so results and downloads survive leaving
+    /// the page: the song sources, the current results, and the download queue and installed index for the download
+    /// folder. No Unity here; the page reads it on the main thread, and the queue's workers report through
+    /// <see cref="TakeFinished"/>.
+    /// </summary>
+    internal sealed class BrowserServices
+    {
+        private static BrowserServices _instance;
+        public static BrowserServices Instance => _instance ??= new BrowserServices();
+        /// <summary>Null until the Song Browser page first needs it.</summary>
+        public static BrowserServices Existing => _instance;
+
+        public readonly SourceRegistry Sources;
+        /// <summary>The source searches go to. One for now.</summary>
+        public readonly ISongSource Source;
+        public readonly BrowseResults Results = new BrowseResults();
+
+        public DownloadQueue Queue { get; private set; }
+        public InstalledIndex Index { get; private set; }
+        /// <summary>The download folder the queue and index belong to.</summary>
+        public string Root { get; private set; }
+
+        private readonly ConcurrentQueue<DownloadItem> _finished = new ConcurrentQueue<DownloadItem>();
+        private Task _opening;
+
+        /// <summary>Downloads in progress go here, outside every song folder (docs/LIBRARY.md).</summary>
+        public static string WorkFolder => Path.Combine(Path.GetTempPath(), "YargSongBrowser-downloads");
+
+        private BrowserServices()
+        {
+            var cache = new ResponseCache(Path.Combine(BepInEx.Paths.CachePath, "YargSongBrowser"));
+            var rhythmverse = new RhythmverseSource(cache);
+            Sources = new SourceRegistry(rhythmverse);
+            Source = rhythmverse;
+        }
+
+        /// <summary>Downloads queued, running or installing.</summary>
+        public bool DownloadsRunning => Queue != null && Queue.Items.Any(i => !i.IsFinished);
+
+        /// <summary>
+        /// Makes <paramref name="root"/> the folder the queue installs into and the index reads, unless downloads are
+        /// still running into the current one. Reading the folder happens off the main thread.
+        /// </summary>
+        public Task OpenFolderAsync(string root)
+        {
+            if (Queue != null && root == Root) return Task.CompletedTask;
+            if (_opening != null && !_opening.IsCompleted) return _opening;
+            if (DownloadsRunning) return Task.CompletedTask;
+            return _opening = OpenAsync(root);
+        }
+
+        private async Task OpenAsync(string root)
+        {
+            var (queue, index) = await Task.Run(() =>
+            {
+                var idx = new InstalledIndex(root);
+                return (new DownloadQueue(Sources, new Installer(root), idx, WorkFolder), idx);
+            });
+            var old = Queue;
+            queue.Changed += OnChanged;
+            Queue = queue;
+            Index = index;
+            Root = root;
+            if (old != null)
+            {
+                old.Changed -= OnChanged;
+                old.Dispose();
+            }
+            Plugin.Log.LogInfo($"Download folder opened: {root} ({index.Count} songs downloaded there before).");
+        }
+
+        /// <summary>Raised on the queue's worker threads.</summary>
+        private void OnChanged(DownloadItem item)
+        {
+            if (item.IsFinished) _finished.Enqueue(item);
+        }
+
+        /// <summary>Items that finished since the last call, for toasts. Main thread.</summary>
+        public bool TakeFinished(out DownloadItem item) => _finished.TryDequeue(out item);
+    }
+}
