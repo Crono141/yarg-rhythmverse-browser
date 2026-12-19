@@ -1,0 +1,65 @@
+# Downloads in YARG's library (design)
+
+How downloaded songs become permanent parts of YARG's library, show up within seconds of downloading, and survive restarts. Built in Phases 2 and 3. The YARG internals named here are described in `docs/HOOKS.md`.
+
+## Where downloads go
+
+- **Setting:** `[Downloads] Folder` in the plugin's BepInEx config. Phase 5 adds it to an in-game settings page.
+- **Default:** `<YARG's first song folder>/Rhythmverse`. Because it's inside a folder YARG already scans, the songs are part of YARG's library for good, even if the plugin is removed.
+- **If YARG has no song folders yet**, or the player picks a folder outside all of them: use or create the folder and add it to YARG's own song folders (`SettingsManager.Settings.SongFolders`, then `SettingsManager.SaveSettings()`), after telling the player.
+- **Layout:** one entry per download. A chart archive (zip or 7z) unpacks to `<Folder>/<Artist> - <Title> [<charter>]/`. A CON is stored as-is in that folder as a single file. Each gets a `rhythmverse.json` with `file_id`, `gamefile_hash`, `file_updated` and the download date.
+
+## Being in a library folder isn't enough on its own
+
+YARG's startup scan is a **quick scan**: it only reads `songcache.bin` and never looks at the folders, unless the cache is empty or missing (`CacheHandler.QuickScan` in YARG.Core). `songcache.bin` is only rewritten by a **full** rescan (the Refresh button). So a song downloaded today would vanish after a restart until the player next runs a full rescan, wherever it is stored.
+
+The plugin covers that gap itself, with YARG's own scanner pointed at **just the download folder**.
+
+## Scanning a single folder
+
+`YARG.Core.Song.Cache.CacheHandler.RunScan(tryQuickScan, cachePath, badSongsPath, fullDirectoryPlaylists, baseDirectories)` is public, and it scans only the folders it's given. With the plugin's own cache and bad-songs paths it **never touches `songcache.bin`**.
+
+Tested outside the game with nightly b4507's `YARG.Core.Package.dll`, on a folder holding one chart song, one broken chart and one fake CON:
+
+| Run | Result |
+|---|---|
+| Full scan of the folder | 1 song (`UnpackedIniEntry`, artist, title, charter and hash read), **125 ms** |
+| Quick scan from the plugin's own cache | the same song, **73 ms** |
+| Broken chart | listed in the plugin's bad-songs file: `notes.chart — No notes found` |
+| File with only a `CON ` header and no file table | skipped silently, not reported |
+
+The plan:
+
+1. **After each download:** scan only that song's new folder, on the thread pool. If it yields a song, add it to the library right away (step 3). If it lands in the bad-songs file instead, mark the song "Can't play" with YARG's reason. If it yields nothing at all, the file isn't a song YARG recognizes.
+2. **At startup**, after YARG's own scan: run a full scan of the whole download folder with the plugin's cache. That re-reads the cache and only parses folders that are new or changed. It picks up everything downloaded since YARG's `songcache.bin` was last written.
+3. **Adding to the library:** a Harmony prefix on `SongSorting.SortEntries` adds the plugin's songs to YARG's in-memory cache whenever YARG sorts (YargNetplay's `ReceivedLibrary` pattern), skipping any hash YARG already has. Then `SongContainer.RequestContainerRefresh()` and `MusicLibraryMenu.SetReload(Full)`.
+4. **Once the player runs a full rescan**, YARG's own cache includes the downloads and step 3 skips them all. The plugin's part fades out by itself, and there are never duplicates.
+
+Rules:
+
+- Never run the plugin's scan while YARG's `RunRefresh` is running. `CacheHandler` keeps static progress state that YARG's loading screen reads.
+- Fallback when anything in step 3 is missing in a YARG version (the hook check turns `Library` off): tell the player to press Refresh, which does a full rescan.
+
+## CON files
+
+Researched in YARG.Core (stable v0.15.0 and nightly behave the same), Nautilus, LemmeGetThatSong and YARGLE.
+
+**What YARG reads natively:**
+
+- CON, LIVE and PIRS packages, detected by their first bytes, whatever the file extension.
+- Multi-song packs: each song in `songs/songs.dta` becomes its own entry, and one bad song doesn't reject the pack.
+- Pro upgrades, inside the CON or as a `songs_upgrades` folder.
+- Extracted "ex-CON" folders: a `songs/` folder holding `songs.dta`, with `songs/<name>/<name>.mid` and `.mogg`.
+
+**Encrypted audio is the one real limit.** YARG reads the first 4 bytes of each song's `.mogg` and accepts only version `0x0A` (unencrypted) or `0xF0` (YARG's own format). Anything else is rejected at scan time with "Mogg file uses unsupported encryption" (`ValidateMoggHeader` in `SongEntry.RBCON.cs`). The song is left out of the library, not listed as unplayable. YARG never decrypts.
+
+**What the plugin should do:**
+
+1. **Store CONs as-is.** Extracting to ex-CON gains nothing, because the same mogg check applies to extracted folders.
+2. **Flag encrypted songs right after download**, from the single-folder scan's bad-songs output (no extra parser needed). Show "Can't play: encrypted audio" on the song, per song for packs, and offer to delete the file.
+3. **Later, optionally:** check before downloading by reading just the CON's file table and the mogg's first bytes with HTTP range requests. That needs an STFS reader (YARGLE `src-tauri/src/stfs/`, MIT) and hosts that allow range requests. Not verified.
+4. **Decryption is out of scope for now.** YARGLE decrypts in place inside the CON with the `themethod3` Rust crate; LemmeGetThatSong shells out to Onyx. Either would be an optional, player-started action after a license and legal check.
+
+**Nautilus isn't needed and wouldn't work here.** It's a .NET Framework WinForms app for Windows, whose decryption is in a closed DLL shipped only with its releases. It runs under Wine with known issues and has no headless mode: its command-line switches only open GUI windows. Its "Extract to YARG exCON" output is the ex-CON layout above with the moggs decrypted, so its only advantage over a plain CON is the decryption. Its own changelog says converting CONs for YARG is no longer necessary.
+
+**Still to measure on real downloads:** what share of Rhythmverse's CONs have encrypted audio. Crono141's first test downloads will tell us; the 100-song sample in the handoff didn't look at audio.
