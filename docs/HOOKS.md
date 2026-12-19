@@ -106,7 +106,7 @@ Controller, guitar, drums and keyboard all arrive as **`MenuAction`**s (`YARG.Co
 - **YARG has no on-screen keyboard.** Nothing under `Assets/Script/Menu` provides one (searched both versions). The music library's search (`SongSearchingField`) is a plain `TMP_InputField`.
 - While a text field is focused, menu navigation is blocked: stable through a `TextFieldNavigationDisabler` component (pushes an empty scheme), dev inside `Navigator` itself (unless a scheme was pushed with `PushTextInputScheme`).
 - Simplest text prompt: **`DialogManager.Instance.ShowRenameDialog(title, Action<string>)`** returns a `RenameDialog`; its private `_inputField` (`TMP_InputField`) can be prefilled (YargNetplay `NetplayDialogs.ShowTextInput`).
-- With only a controller: the plugin brings its own on-screen keyboard, a 3x3 grid driven by strum and frets, d-pad, or drum pads and cymbals. Design in **`docs/TEXT-INPUT.md`**, including which menu actions each instrument sends by default. (On Bazzite or SteamOS in Game Mode, Steam's own keyboard, Steam + X, also types into a focused field.)
+- With only a controller: a separate on-screen keyboard plugin (Crono141's, same author), a 3x3 grid driven by strum and frets, d-pad, or drum pads and cymbals. Design in **`docs/TEXT-INPUT.md`**, including which menu actions each instrument sends by default. (On Bazzite or SteamOS in Game Mode, Steam's own keyboard, Steam + X, also types into a focused field.)
 
 ## Song library: `SongContainer`
 
@@ -190,7 +190,7 @@ Harmony patches planned so far, each with its reason:
 ## Open questions from the handoff, status
 
 - **Can YargNetplay's in-memory add take a CON?** No, `.sng` only. A single-folder `CacheHandler.RunScan` handles CONs and everything else (tested outside the game; see `docs/LIBRARY.md`).
-- **Does YARG have an on-screen keyboard?** No. The plugin gets its own: `docs/TEXT-INPUT.md`.
+- **Does YARG have an on-screen keyboard?** No. It becomes a separate plugin that works on every YARG text field, including ours: `docs/TEXT-INPUT.md`.
 - **Will encrypted CONs play?** No. YARG accepts only unencrypted moggs (`0x0A`, or YARG's `0xF0`) and leaves other songs out of the library. The plugin flags them after download. Nautilus isn't needed and doesn't run headless on Linux (`docs/LIBRARY.md`).
 - Still open: `sort_by` values, whether `rv` zips need anything YARG can't read, and the developer token.
 - New: what `Localize.Key` returns for an unknown key, for help-bar labels (Phase 4).

@@ -1,6 +1,8 @@
 # On-screen keyboard (design)
 
-Text entry for the search box (and later folder or playlist names) with a 5-fret guitar, a gamepad or drums, without touching a computer keyboard. Built in Phase 4. This is Crono141's concept (sketch of 2026-12-19) with the gaps filled in; items marked **Decide** need Crono141's call before Phase 4.
+Text entry with a 5-fret guitar, a gamepad or drums, without touching a computer keyboard. This is Crono141's concept (sketch of 2026-12-19) with the gaps filled in; items marked **Decide** need Crono141's call.
+
+**Decision (2026-12-19): the keyboard is its own BepInEx plugin, in its own repo**, not part of the Rhythmverse browser and not a YARG pull request. See [Where it lives](#where-it-lives).
 
 YARG has no on-screen keyboard of its own (see `docs/HOOKS.md`, Text entry).
 
@@ -72,21 +74,10 @@ Devices with only `Up`, `Down`, `Green` and `Red` (a drum kit without cymbals an
 
 If a computer keyboard is connected, the player can type into the search box directly. In nightly, YARG blocks menu navigation while a text field has focus, except for schemes pushed with `Navigator.PushTextInputScheme`. YARG's own music-library search uses it so the player can leave the search field. Stable uses a `TextFieldNavigationDisabler` component instead.
 
-## How it will be built (Phase 4)
+## Where it lives
 
-- `TextEntryModel` holds the current view, row, column and text, and turns a `MenuAction` into a state change. It has no Unity or YARG references and lives outside `src/Game` and `src/UI`, so the whole input logic can be unit-tested with saved action sequences.
-- The view is built from YARG's own widgets. On nightly, `RuntimeNavigatable.Attach` gives runtime-created cells YARG's selection visuals; on stable, rows are cloned from the Profiles page like the rest of the browse page.
-- While open, it pushes its own `NavigationScheme` with one entry per action above, and pops it on close. The help bar then shows the labels.
-- It's one reusable component: the browse page's search box opens it now, and later text fields reuse it.
-
-## Upstreaming it into YARG
-
-Every text field in YARG (music-library search, profile names) would benefit, so the keyboard is worth offering to YARG itself. The plan:
-
-1. **Ask first.** YARG's `CONTRIBUTING.md` strongly recommends discussing a large change on their Discord before a PR ("If you make a large change without discussing it with the maintainers first, your PR may be denied"). Someone may already be on it, or it may be on their YouTrack board. Crono141 asks, since he'd be the submitter.
-2. **Prove it in the plugin first** (Phase 4). The plugin needs a keyboard anyway for as long as YARG has none, and testing it on real guitars and drums gives the design, and the video their PR template asks for, before anyone writes Unity prefabs.
-3. **If they're interested:** fork `YARC-Official/YARG`, branch from **`dev`** (PRs on `master` are refused), and port it as YARG code: `TextEntryModel` plus a prefab, attached to YARG's text fields. Prefab work needs the Unity editor (6000.3.5f2, available for Linux) on Crono141's machine; there's no Unity in the cloud sandbox. The upstream work lives in that fork, not in a separate repo, and nothing here needs a separate repo either: the plugin keeps its own copy until YARG ships one.
-4. **YARG's rules on AI-assisted PRs** (`CONTRIBUTING.md`, "AI Coding Assistants"): AI-written code is allowed, but the submitter must understand and be able to defend all of it, and **all human-facing text must be written by a human**: code comments, documentation, user-facing strings, commit messages, and the PR title and description. So in the upstream port, Claude writes the code with no comments, and Crono141 writes every comment, UI string, commit message and the PR description. Assets (sprites, sounds) must not be AI-generated either; reuse YARG's existing UI pieces.
-5. **License:** the keyboard code here is MIT and our own, so it can go into YARG (LGPL-3.0) as a contribution.
-
-Once YARG has its own keyboard, the plugin uses YARG's and drops its copy.
+- **Its own plugin and repo.** It works on **every** text field in YARG, not just ours: when any `TMP_InputField` gets focus (the music library's search via the `Search` menu action, YARG's rename dialogs, the browser's search box), the keyboard opens over it, types into it, and submits it on Done. While it's open it takes input through `Navigator.PushTextInputScheme` (nightly), which YARG made for letting menu actions through while a text field has focus.
+- **No link between the two plugins.** The Rhythmverse browser's search box is a plain text field. With the keyboard plugin installed, controllers can type into it; without it, a computer keyboard (or Steam's keyboard) still works.
+- **Not a YARG pull request.** YARG's `CONTRIBUTING.md` requires the submitter to understand and defend all AI-written code, and all human-facing text in a PR to be written by a person. Crono141 isn't a coder, so instead the plugin is published openly (MIT), with a clear note that it was written with Claude, and YARG's maintainers are welcome to take any of it. Many players have asked for an on-screen keyboard (YARG's issue tracker and Discord, checked by Crono141 on 2026-12-19); nobody is working on one.
+- **Built from scratch at runtime** on its own canvas, like Setlist-Bridge's QR overlay, borrowing YARG's font. That way it doesn't depend on YARG's prefab layouts, which change between versions.
+- **`KeyboardModel`** (views, cursor, text, and what each menu action does) has no Unity or YARG references, so all the input logic is unit-tested outside the game.
