@@ -20,7 +20,7 @@
 
     <RestoreAdditionalProjectSources Condition="'$(BepInExCoreDir)' == ''">https://nuget.bepinex.dev/v3/index.json</RestoreAdditionalProjectSources>
     <GenerateDocumentationFile>false</GenerateDocumentationFile>
-    <CopyLocalLockFileAssemblies>false</CopyLocalLockFileAssemblies>
+    <CopyLocalLockFileAssemblies>true</CopyLocalLockFileAssemblies>
     <!-- Unity's assemblies were built against newer facade versions than the netstandard2.1 reference pack;
          at runtime Mono supplies its own, so the mismatch is only noise. -->
     <MSBuildWarningsAsMessages>MSB3277</MSBuildWarningsAsMessages>
@@ -30,7 +30,17 @@
        -p:BepInExCoreDir=...) to a BepInEx/core folder, such as the one in your YARG install, to build without that
        feed. -->
   <ItemGroup Condition="'$(BepInExCoreDir)' == ''">
-    <PackageReference Include="BepInEx.Core" Version="5.4.21" PrivateAssets="all" />
+    <PackageReference Include="BepInEx.Core" Version="5.4.21" PrivateAssets="all" ExcludeAssets="runtime" />
+  </ItemGroup>
+
+  <!-- Unpacking zip, 7z and rar downloads (MIT). Unlike YARG's own assemblies it ships with the plugin. Of its
+       dependencies, YARG already has System.Memory, System.Buffers, System.Numerics.Vectors and
+       System.Runtime.CompilerServices.Unsafe, so only the DLLs listed in ShippedDlls are deployed and packaged. -->
+  <ItemGroup>
+    <PackageReference Include="SharpCompress" Version="0.50.12" />
+  </ItemGroup>
+  <ItemGroup>
+    <ShippedDlls Include="YargRhythmverseBrowser.dll;SharpCompress.dll;Microsoft.Bcl.AsyncInterfaces.dll;System.Text.Encoding.CodePages.dll" />
   </ItemGroup>
   <ItemGroup Condition="'$(BepInExCoreDir)' != ''">
     <Reference Include="BepInEx" HintPath="$(BepInExCoreDir)/BepInEx.dll" Private="false" />
@@ -70,7 +80,10 @@
   <Target Name="DeployToYarg" AfterTargets="Build" Condition="'$(YargInstallDir)' != ''">
     <Error Condition="!Exists('$(YargInstallDir)/BepInEx')"
            Text="YargInstallDir is set but has no BepInEx folder. Install BepInEx 5 into '$(YargInstallDir)' first (docs/INSTALL.md), or clear YargInstallDir." />
-    <Copy SourceFiles="$(TargetPath)" DestinationFolder="$(YargInstallDir)/BepInEx/plugins/YargRhythmverseBrowser" />
+    <ItemGroup>
+      <PluginFiles Include="@(ShippedDlls->'$(TargetDir)%(Identity)')" />
+    </ItemGroup>
+    <Copy SourceFiles="@(PluginFiles)" DestinationFolder="$(YargInstallDir)/BepInEx/plugins/YargRhythmverseBrowser" />
     <Message Importance="high" Text="Deployed $(TargetFileName) to $(YargInstallDir)/BepInEx/plugins/YargRhythmverseBrowser" />
   </Target>
 
