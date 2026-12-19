@@ -11,7 +11,14 @@ How downloaded songs become permanent parts of YARG's library, show up within se
 
 ## Being in a library folder isn't enough on its own
 
-YARG's startup scan is a **quick scan**: it only reads `songcache.bin` and never looks at the folders, unless the cache is empty or missing (`CacheHandler.QuickScan` in YARG.Core). `songcache.bin` is only rewritten by a **full** rescan (the Refresh button). So a song downloaded today would vanish after a restart until the player next runs a full rescan, wherever it is stored.
+YARG's startup scan is a **quick scan**: it only reads `songcache.bin` and never looks at the folders (`LoadingScreen` calls `SongContainer.RunRefresh(quick: true)`; no setting changes that). It **falls back to a full scan** only when the cache can't be used (`CacheHandler.LoadCacheToMemory` and `QuickScan` in YARG.Core):
+
+- `songcache.bin` is missing or too small;
+- its format version doesn't match the running YARG (`CACHE_VERSION`, a date such as `26_12_05_01`). YARG updates bump it now and then, and nightlies often, so **the first start after some updates is a full scan**;
+- the "full directory playlists" setting was flipped since the cache was written;
+- the cache gives zero songs.
+
+Otherwise `songcache.bin` is only rewritten by a full rescan (the Refresh button in the music library or settings). So between those events, a song downloaded today would vanish after a restart until the next full rescan, wherever it is stored. A quick way to see which kind of scan ran: YARG logs `Scan time: <n>s` after each one; a quick scan takes a fraction of a full scan's time.
 
 The plugin covers that gap itself, with YARG's own scanner pointed at **just the download folder**.
 
