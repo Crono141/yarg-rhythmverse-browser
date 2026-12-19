@@ -1,0 +1,1 @@
+{ "status": "success", "data": { "instrument": { "drums": "Drums", "guitar": "Guitar" }, "difficulty": { "-1": "Not charted", "0": "Warmup" } } }

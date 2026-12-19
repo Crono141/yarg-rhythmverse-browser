@@ -1,0 +1,54 @@
+{
+  "status": "success",
+  "data": {
+    "records": { "total_available": 61234, "total_filtered": "57", "returned": 4 },
+    "pagination": { "start": 0, "records": 25, "page": 1 },
+    "songs": [
+      {
+        "data": {
+          "song_id": 118000, "artist": "Iron Maiden", "title": "The Trooper", "album": "Piece of Mind",
+          "year": 1983, "genre": "metal", "song_length": 252, "album_art": "/img/albumart/aaa111.jpg",
+          "diff_drums": 6, "diff_vocals": 5
+        },
+        "file": {
+          "file_id": "0123456789abcdef0123456789abcdef", "gameformat": "rb3xbox", "size": 31457280,
+          "charter": "Harmonix", "author": { "name": "rbuploader" }, "downloads": 9876,
+          "diff_guitar": 5, "diff_bass": 4, "diff_drums": 6, "diff_vocals": -1,
+          "release_date": "2020-05-01 10:00:00", "file_updated": "2024-02-03 04:05:06",
+          "gameplay_file_hash": "aa11", "gamefile_hash": "bb22",
+          "download_url": "/download_file/0123456789abcdef0123456789abcdef",
+          "download_page_url_full": "https://rhythmverse.co/download/0123456789abcdef0123456789abcdef",
+          "file_url": "/songfile/0123456789abcdef0123456789abcdef",
+          "external_url": ""
+        }
+      },
+      {
+        "data": {
+          "song_id": "118001", "artist": "Iron Maiden", "title": "Aces High", "album": "Powerslave",
+          "year": "1984", "genre": "metal", "song_length": "271.6", "album_art": "img/albumart/bbb222.png"
+        },
+        "file": {
+          "file_id": "fedcba9876543210fedcba9876543210", "gameformat": "ch", "size": "8650752",
+          "charter": "", "author": "yaniv297", "downloads": "1200",
+          "diff_guitar": "6", "diff_drums": "5", "diff_bass": null,
+          "upload_date": "0000-00-00 00:00:00", "release_date": "2026-11-30 21:15:00",
+          "file_updated": "0000-00-00 00:00:00",
+          "download_url": "https://rhythmverse.co/download_file/fedcba9876543210fedcba9876543210",
+          "external_url": null
+        }
+      },
+      {
+        "data": { "artist": "Iron Maiden", "title": "Run to the Hills", "album_art": "" },
+        "file": {
+          "file_id": "00000000000000000000000000000abc", "gameformat": "rv", "size": 1048576,
+          "charter": "drivecharter", "diff_drums": 3,
+          "external_url": "  https://drive.google.com/drive/folders/XYZ  "
+        }
+      },
+      {
+        "data": { "artist": "Iron Maiden", "title": "Broken row without a file id" },
+        "file": { "gameformat": "ch" }
+      }
+    ]
+  }
+}
