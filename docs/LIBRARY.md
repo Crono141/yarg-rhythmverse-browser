@@ -9,6 +9,22 @@ How downloaded songs become permanent parts of YARG's library, show up within se
 - **If YARG has no song folders yet**, or the player picks a folder outside all of them: use or create the folder and add it to YARG's own song folders (`SettingsManager.Settings.SongFolders`, then `SettingsManager.SaveSettings()`), after telling the player. **This is Crono141's own setup:** the Phase 0 log on nightly b4509 showed `Song folders: none set in YARG` with 113 songs, which all come from the launcher's setlist folder (`PathHelper.SetlistPath`, scanned on top of the song folders and not listed among them). **Decide (Phase 2):** where to create the folder then. Recommended: `~/YARG Songs/Rhythmverse` on Linux and `Documents\YARG Songs\Rhythmverse` on Windows, visible in the file manager and outside YARG's install and data folders, so launcher updates never touch it.
 - **Layout:** one entry per download. A chart archive (zip or 7z) unpacks to `<Folder>/<Artist> - <Title> [<charter>]/`. A CON is stored as-is in that folder as a single file. Each gets a `rhythmverse.json` with `file_id`, `gamefile_hash`, `file_updated` and the download date.
 
+## Phase 2: downloading and installing (built 2026-12-19)
+
+`src/Downloads/` (no Unity or YARG references, 26 tests):
+
+- `DownloadQueue`: two downloads at a time; each item goes Queued → Downloading (with progress) → Installing → Installed, or ends AlreadyInstalled, External (Google Drive etc.), Failed (with the reason) or Cancelled. Network errors are retried twice, from the start (the server can't resume). Failed and cancelled items can be retried. Any unexpected error still ends the item as Failed.
+- `Downloader`: the API's `download_url`, falling back to the download page (`docs/RHYTHMVERSE.md`); gives up on a connection silent for 60 s.
+- `Installer`: detects the file by its first bytes; stores CONs and `.sng` as they are; unpacks zip, 7z and rar (SharpCompress), lifting a single wrapper folder, skipping `__MACOSX`/`.DS_Store`/`Thumbs.db`, refusing entries that would land outside the folder. Builds in a staging folder and moves it into place, so a failed install leaves nothing. Re-installing replaces the old copy; a different file with the same name gets its file id added.
+- `InstalledIndex`: reads every `rhythmverse.json` for "In library" and to skip files already installed (by file id, or by Rhythmverse's file hash when re-listed).
+- **Downloads in progress go outside the songs folder** (the system temp folder by default). Leftovers from a crash are removed when the queue starts. Found the hard way: a leftover download inside the songs folder showed up in YARG's scan as a second copy of the song.
+
+**Checked with real files:** "Hell On Earth" (a Clone Hero zip) and "Blood Brothers" (a CON by NoobSalad) downloaded and installed with `tools/RvQuery download`, and nightly b4507's own scanner accepted both (`UnpackedIniEntry`, `PackedRBCONEntry`). The encrypted "Sweet Child o' Mine" CON was rejected with "Mogg file uses unsupported encryption", as the bad-songs plan expects.
+
+**7z under Mono:** SharpCompress's 7z decoder fails on Ubuntu's Mono 6.8 (`MissingMethodException` on `ReadOnlySpan<T>.get_Item`), because that Mono's `mscorlib` lacks the `ref readonly` modifier that .NET Standard 2.1 code expects. YARG's own `mscorlib` has it (checked in its metadata), and Unity supports .NET Standard 2.1 libraries, so it should work in game; zip and CON installs and Newtonsoft passed under Mono. To confirm with a real 7z in YARG once downloads are wired in (Phase 3 or 4). If it ever fails there, that download fails with the error; nothing else breaks.
+
+**Shipped DLLs:** the plugin folder holds `YargRhythmverseBrowser.dll`, `SharpCompress.dll`, `Microsoft.Bcl.AsyncInterfaces.dll` and `System.Text.Encoding.CodePages.dll`. YARG already has System.Memory, System.Buffers, System.Numerics.Vectors and System.Runtime.CompilerServices.Unsafe, so those aren't shipped (a second copy could clash).
+
 ## Being in a library folder isn't enough on its own
 
 YARG's startup scan is a **quick scan**: it only reads `songcache.bin` and never looks at the folders (`LoadingScreen` calls `SongContainer.RunRefresh(quick: true)`; no setting changes that). It **falls back to a full scan** only when the cache can't be used (`CacheHandler.LoadCacheToMemory` and `QuickScan` in YARG.Core):
@@ -68,5 +84,9 @@ Researched in YARG.Core (stable v0.15.0 and nightly behave the same), Nautilus, 
 4. **Decryption is out of scope for now.** YARGLE decrypts in place inside the CON with the `themethod3` Rust crate; LemmeGetThatSong shells out to Onyx. Either would be an optional, player-started action after a license and legal check.
 
 **Nautilus isn't needed and wouldn't work here.** It's a .NET Framework WinForms app for Windows, whose decryption is in a closed DLL shipped only with its releases. It runs under Wine with known issues and has no headless mode: its command-line switches only open GUI windows. Its "Extract to YARG exCON" output is the ex-CON layout above with the moggs decrypted, so its only advantage over a plain CON is the decryption. Its own changelog says converting CONs for YARG is no longer necessary.
+
+**Prefer formats that can't be encrypted** (Crono141, 2026-12-19). Rhythmverse's data doesn't say whether a CON's audio is encrypted (checked: `encoding` is the text encoding, `audio_type` is single/multitrack), and its server ignores range requests, so a CON can't be checked before it's downloaded. But only Rock Band CONs (`rb3xbox`) can carry encrypted audio; Clone Hero zips, 7z and `.sng` charts can't. So the browse page will rank non-CON formats first, offer a "hide CONs" switch, and push down CONs the plugin has already found encrypted. To check in Phase 4: whether the API's format filter (`gameformats`, listed in the dictionary) can do this server-side, or each page has to be re-sorted locally.
+
+**First real data point (2026-12-19):** the most-downloaded file on Rhythmverse ("Sweet Child o' Mine", a CON by Farottone) has encrypted audio; YARG's scanner rejected it ("Mogg file uses unsupported encryption").
 
 **Still to measure on real downloads:** what share of Rhythmverse's CONs have encrypted audio. Crono141's first test downloads will tell us; the 100-song sample in the handoff didn't look at audio.

@@ -67,6 +67,14 @@ So the handoff's "sort by artist or title" can't come from the API today. Option
 
 In the "Iron Maiden" + drums sample, **5 of 10 files were on Google Drive** (4 folders, 1 single file), far more than the handoff's 9% from a general browse. Google Drive support matters more than expected for searches of older catalog songs.
 
+## Downloads (checked 2026-12-19)
+
+- The file's `download_url` (made absolute) answers with **the file itself**: HTTP 200, `application/octet-stream`, a `Content-Length` matching the API's `size`. No cookie or download page needed.
+- **Range requests are ignored** (a request for 64 bytes got the whole 8 MB file), so a broken download can't resume: it starts over.
+- Fallback, as YARGLE does it: `GET /download/<file_id>` (the download page) carries the real link in a `window.location = "..."` script and has a short countdown, which the downloader waits out. Used only when `download_url` is missing or answers with a web page.
+- The **most-downloaded file on the site** ("Sweet Child o' Mine", a CON by Farottone) has encrypted audio; YARG rejects it. Nothing in the API says so beforehand (`encoding` is the text encoding, e.g. latin1; `audio_type` is single/full/partial/karaoke).
+- File ids aren't always 32 hex characters: older ones look like `5173c1db265c0`.
+
 ## Dictionary
 
 `data.filters.<key>` maps codes to labels: `genre` (29), `rating`, `gender`, `vocal_parts`, `instruments_list` (bass, drums, guitar, guitar_coop, keys, probass, proguitar, prokeys, vocals), `audio`, `audio_type`, `song_length` (short_range ... epic_range), `difficulties` (e/m/h/x → Easy ... Expert), `vocals`, `decade`, `year`, `update_policy`. `data.filters.gameformats.<format>` describes each format; `yarg.instruments` lists YARG's instruments. `data.game_specific.difficulties` names the four difficulties. No tier names for the numeric difficulties.

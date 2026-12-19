@@ -105,6 +105,8 @@ Until there are releases, build it (next section) or take a built `YargRhythmver
 <YARG folder>/BepInEx/plugins/YargRhythmverseBrowser/YargRhythmverseBrowser.dll
 ```
 
+From Phase 2 on, three more DLLs go in the same folder: `SharpCompress.dll`, `Microsoft.Bcl.AsyncInterfaces.dll` and `System.Text.Encoding.CodePages.dll` (for unpacking downloads).
+
 Setting `YargInstallDir` in `local.props` makes every build copy it there.
 
 ## 4. Build from source

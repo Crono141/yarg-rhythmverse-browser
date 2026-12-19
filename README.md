@@ -2,13 +2,17 @@
 
 A BepInEx 5 plugin for [YARG](https://github.com/YARC-Official/YARG) that will add a **Browse Rhythmverse** screen to YARG's own menus: search, filter and sort [Rhythmverse](https://rhythmverse.co)'s YARG-compatible songs, download them into a songs folder, and play them without leaving the game, with a guitar, drums or a keyboard.
 
-**Status: Phase 1 (Rhythmverse client) built, 2026-12-19.** Phase 0 passed on nightly b4509: the plugin loads into YARG, logs YARG's version and library size, and checks the YARG internals later phases use. Phase 1 adds the Rhythmverse client (search, browse, dictionary, filters, disk cache) with tests against real saved responses; it isn't wired into the game yet. Try it from a terminal:
+**Status: Phase 2 (downloads) built, 2026-12-19.** Downloading and installing songs works from a terminal (`tools/RvQuery download`), checked with real files against YARG's own scanner; it isn't wired into the game yet. Phase 1 (the Rhythmverse client) is done too. Phase 0 passed on nightly b4509: the plugin loads into YARG, logs YARG's version and library size, and checks the YARG internals later phases use. Phase 1 adds the Rhythmverse client (search, browse, dictionary, filters, disk cache) with tests against real saved responses; it isn't wired into the game yet. Try it from a terminal:
 
 ```bash
 dotnet run --project tools/RvQuery -- search "Iron Maiden" --instrument drums
 ```
 
-API notes: [docs/RHYTHMVERSE.md](docs/RHYTHMVERSE.md).
+```bash
+dotnet run --project tools/RvQuery -- download "Iron Maiden" --instrument drums --pick 3
+```
+
+`download` installs the picked row into `~/YARG Songs/Rhythmverse` (or `--to folder`). API notes: [docs/RHYTHMVERSE.md](docs/RHYTHMVERSE.md); downloads and the library: [docs/LIBRARY.md](docs/LIBRARY.md).
 
 ## Install
 
@@ -46,7 +50,7 @@ dotnet run --project tools/HookAudit -- "<YARG folder>/YARG_Data/Managed"
 
 - `src/Plugin.cs`: BepInEx entry point and startup checks.
 - `src/Game/`: everything that touches YARG. `HookTargets.cs` lists every YARG internal used; `HookChecker.cs` checks them; `YargProbe.cs` reads YARG's public state.
-- `src/Rhythmverse/`: the Rhythmverse client, parser, models and disk cache. No Unity or YARG references; tested in `tests/`.
+- `src/Rhythmverse/`: the Rhythmverse client, parser, models and disk cache. `src/Downloads/`: the download queue, downloader, installer and installed-songs index. Neither references Unity or YARG; both are tested in `tests/`.
 - `tools/HookAudit/`: the offline hook check. `tools/RvQuery/`: Rhythmverse queries from a terminal.
 - `docs/HOOKS.md`: YARG's hook points and how they differ between versions. `docs/INSTALL.md`: installing.
 - `docs/TEXT-INPUT.md`: how the browser works with the on-screen keyboard plugin ([Crono141/yarg-onscreen-keyboard](https://github.com/Crono141/yarg-onscreen-keyboard)). `docs/PLUGIN-MANAGER.md`: a planned tool that reinstalls BepInEx and plugins after YARG updates. `docs/LIBRARY.md`: where downloads go, single-folder scans, CON files.
