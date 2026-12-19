@@ -6,7 +6,7 @@ How downloaded songs become permanent parts of YARG's library, show up within se
 
 - **Setting:** `[Downloads] Folder` in the plugin's BepInEx config. Phase 5 adds it to an in-game settings page.
 - **Default:** `<YARG's first song folder>/Rhythmverse`. Because it's inside a folder YARG already scans, the songs are part of YARG's library for good, even if the plugin is removed.
-- **If YARG has no song folders yet**, or the player picks a folder outside all of them: use or create the folder and add it to YARG's own song folders (`SettingsManager.Settings.SongFolders`, then `SettingsManager.SaveSettings()`), after telling the player.
+- **If YARG has no song folders yet**, or the player picks a folder outside all of them: use or create the folder and add it to YARG's own song folders (`SettingsManager.Settings.SongFolders`, then `SettingsManager.SaveSettings()`), after telling the player. **This is Crono141's own setup:** the Phase 0 log on nightly b4509 showed `Song folders: none set in YARG` with 113 songs, which all come from the launcher's setlist folder (`PathHelper.SetlistPath`, scanned on top of the song folders and not listed among them). **Decide (Phase 2):** where to create the folder then. Recommended: `~/YARG Songs/Rhythmverse` on Linux and `Documents\YARG Songs\Rhythmverse` on Windows, visible in the file manager and outside YARG's install and data folders, so launcher updates never touch it.
 - **Layout:** one entry per download. A chart archive (zip or 7z) unpacks to `<Folder>/<Artist> - <Title> [<charter>]/`. A CON is stored as-is in that folder as a single file. Each gets a `rhythmverse.json` with `file_id`, `gamefile_hash`, `file_updated` and the download date.
 
 ## Being in a library folder isn't enough on its own

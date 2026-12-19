@@ -2,7 +2,7 @@
 
 A BepInEx 5 plugin for [YARG](https://github.com/YARC-Official/YARG) that will add a **Browse Rhythmverse** screen to YARG's own menus: search, filter and sort [Rhythmverse](https://rhythmverse.co)'s YARG-compatible songs, download them into a songs folder, and play them without leaving the game, with a guitar, drums or a keyboard.
 
-**Status: Phase 0.** The plugin loads into YARG, logs YARG's version and library size, and checks the YARG internals later phases will use. It doesn't talk to Rhythmverse yet.
+**Status: Phase 0, passed on nightly b4509 (2026-12-19).** The plugin loads into YARG, logs YARG's version and library size, and checks the YARG internals later phases will use. It doesn't talk to Rhythmverse yet.
 
 ## Install
 
@@ -16,6 +16,7 @@ Nightly is the main target; stable is kept working from the same DLL while that 
 
 | YARG | Builds | Hook audit | In game |
 |---|---|---|---|
+| b4509 (nightly) | (b4507 DLL) | 39/39 in game | Phase 0 passed |
 | b4507 (nightly) | yes | 39/39 | not yet |
 | v0.15.0 (stable) | yes | 39/39 | not yet |
 
