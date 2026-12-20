@@ -24,6 +24,8 @@ namespace YargSongBrowser.Browse
         private readonly List<SongFile> _loaded = new List<SongFile>();
         private readonly HashSet<string> _keys = new HashSet<string>(StringComparer.Ordinal);
         private CancellationTokenSource _cancel;
+        /// <summary>The last song of the newest page, in the source's own order: how far its paging has got.</summary>
+        private SongFile _frontier;
         private int _generation;
         private bool _hideCons;
 
@@ -42,6 +44,14 @@ namespace YargSongBrowser.Browse
         public bool HasMore { get; private set; }
         /// <summary>How many loaded rows <see cref="HideCons"/> is hiding.</summary>
         public int HiddenCount { get; private set; }
+        /// <summary>Loaded songs waiting for the source's paging to reach their place (see <see cref="Rebuild"/>).</summary>
+        public int HeldBack { get; private set; }
+
+        /// <summary>
+        /// Holding back applies while browsing with more to load. A search is loaded whole (the source barely sorts
+        /// it anyway), and once the last page is in, every song has its place.
+        /// </summary>
+        private bool HoldsBack => Query != null && Query.Text.Length == 0 && HasMore;
         /// <summary>Changes whenever anything shown changes, so the UI knows when to redraw.</summary>
         public int Version { get; private set; }
         /// <summary>True once the first page of the current search has come back (or failed).</summary>
@@ -68,6 +78,7 @@ namespace YargSongBrowser.Browse
             Query = Copy(query, 1);
             _loaded.Clear();
             _keys.Clear();
+            _frontier = null;
             TotalFiltered = 0;
             HasMore = false;
             Error = null;
@@ -129,6 +140,7 @@ namespace YargSongBrowser.Browse
             HasMore = page.HasMore && page.Songs.Count > 0;
             foreach (var song in page.Songs)
                 if (_keys.Add(song.Key)) _loaded.Add(song);
+            if (page.Songs.Count > 0) _frontier = page.Songs[page.Songs.Count - 1];
             Rebuild();
         }
 
@@ -143,8 +155,23 @@ namespace YargSongBrowser.Browse
                 return c != 0 ? c : a.index.CompareTo(b.index);
             });
             var all = sorted.Select(x => x.song);
-            var visible = _hideCons ? all.Where(s => s.IsCon != true).ToList() : all.ToList();
-            HiddenCount = _loaded.Count - visible.Count;
+
+            // While browsing, the source's paging only reaches so far; a song that sorts past that point arrived out of
+            // order (Rhythmverse lists files without their own artist field first) and waits until the pages get to
+            // its place. Otherwise each new page would land above it, above where the player is reading.
+            HeldBack = 0;
+            if (HoldsBack && _frontier != null)
+            {
+                var sort = Query.Sort;
+                bool descending = Query.IsDescending;
+                var reached = all.Where(s => SongOrder.ComparePrimary(s, _frontier, sort, descending) <= 0).ToList();
+                HeldBack = _loaded.Count - reached.Count;
+                all = reached;
+            }
+
+            var shown = all.ToList();
+            var visible = _hideCons ? shown.Where(s => s.IsCon != true).ToList() : shown;
+            HiddenCount = shown.Count - visible.Count;
             Visible = visible;
             Version++;
         }

@@ -46,24 +46,51 @@ namespace YargSongBrowser.Tests
             new SongFile { Source = "test", FileId = id, Artist = artist, Title = title, IsCon = con, GameFormat = con ? "rb3xbox" : "ch" };
 
         [Fact]
-        public async Task KeepsWhatsLoadedSortedByWhatsShown()
+        public async Task OutOfOrderSongsWaitUntilThePagesReachThem()
         {
-            // Rhythmverse sorts by the file's own artist field; files without one come first even though their song
-            // has an artist (seen live: School of Rock, The Cure, Electric Six, Blink-182, then "10 Years"...).
+            // Crono141's report: sorting by artist, Rhythmverse's first page starts with files that have no artist field of
+            // their own (The Cure, Blink-182), then "10 Years". Shown at once, they sat at the end of the list, and every
+            // later page landed above them, above where Crono141 was reading.
             var source = new FakeSource
             {
-                Pages = q => q.Page == 1
-                    ? Page(1, 6, By("a", "The Cure", "Lullaby"), By("b", "Blink-182", "Dammit"), By("c", "10 Years", "Wasteland"))
-                    : Page(2, 6, By("d", "Blink-182", "Adam's Song"), By("e", "ZZ Top", "La Grange"), By("f", "blink-182", "Aliens"))
+                Pages = q => q.Page switch
+                {
+                    1 => Page(1, 9, By("a", "The Cure", "Lullaby"), By("b", "Blink-182", "Dammit"), By("c", "10 Years", "Wasteland")),
+                    2 => Page(2, 9, By("d", "Blink-182", "Adam's Song"), By("f", "blink-182", "Aliens"), By("g", "Electric Six", "Gay Bar")),
+                    _ => Page(3, 9, By("h", "Pink Floyd", "Money"), By("i", "The Cure", "Friday I'm in Love"), By("e", "ZZ Top", "La Grange")),
+                },
             };
             var results = new BrowseResults();
             await results.SearchAsync(source, new SearchQuery { Records = 3, Sort = SongSort.Artist });
-            Assert.Equal(new[] { "c", "b", "a" }, results.Visible.Select(s => s.FileId));
+            Assert.Equal(new[] { "c" }, results.Visible.Select(s => s.FileId));
+            Assert.Equal(2, results.HeldBack);
 
+            var before = results.Visible.Select(s => s.FileId).ToList();
             await results.LoadMoreAsync();
-            // Blink-182's songs end up together (case ignored), ordered by title.
-            Assert.Equal(new[] { "c", "d", "f", "b", "a", "e" }, results.Visible.Select(s => s.FileId));
-            Assert.Equal(2, source.Requests.Last().Page);
+            var after = results.Visible.Select(s => s.FileId).ToList();
+            Assert.Equal(new[] { "c", "d", "f", "b", "g" }, after); // Blink-182's early song joins its section now
+            Assert.Equal(before, after.Take(before.Count)); // nothing new above what was already shown
+            Assert.Equal(1, results.HeldBack); // The Cure still waits
+
+            before = after;
+            await results.LoadMoreAsync(); // the last page: everything has its place
+            after = results.Visible.Select(s => s.FileId).ToList();
+            Assert.Equal(new[] { "c", "d", "f", "b", "g", "h", "i", "a", "e" }, after);
+            Assert.Equal(before, after.Take(before.Count));
+            Assert.Equal(0, results.HeldBack);
+        }
+
+        [Fact]
+        public async Task SearchesShowEverythingSorted()
+        {
+            var source = new FakeSource
+            {
+                Pages = q => Page(1, 3, By("a", "The Cure", "Lullaby"), By("b", "Blink-182", "Dammit"), By("c", "10 Years", "Wasteland")),
+            };
+            var results = new BrowseResults();
+            await results.SearchAsync(source, new SearchQuery { Text = "something", Records = 3, Sort = SongSort.Artist });
+            Assert.Equal(new[] { "c", "b", "a" }, results.Visible.Select(s => s.FileId));
+            Assert.Equal(0, results.HeldBack);
         }
 
         [Fact]

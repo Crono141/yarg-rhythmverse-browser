@@ -21,6 +21,21 @@ namespace YargSongBrowser.Browse
 
         private static int CompareSongs(SongFile a, SongFile b, SongSort sort, bool descending)
         {
+            int primary = ComparePrimary(a, b, sort, descending);
+            if (primary != 0) return primary;
+
+            int c = sort == SongSort.Title ? Text(a.Artist, b.Artist) : Text(a.Title, b.Title);
+            if (c == 0 && sort != SongSort.Title) c = Text(a.Artist, b.Artist);
+            if (c != 0) return c;
+            return BetterChartFirst(a, b);
+        }
+
+        /// <summary>
+        /// Only the sorted value (the artist when sorting by artist, ...), in the sort's direction, missing values
+        /// last; 0 when it's the same. Used to tell how far the source's paging has got.
+        /// </summary>
+        public static int ComparePrimary(SongFile a, SongFile b, SongSort sort, bool descending)
+        {
             // Songs missing the sorted value go last whichever way the sort runs.
             bool missingA = Missing(a, sort), missingB = Missing(b, sort);
             if (missingA != missingB) return missingA ? 1 : -1;
@@ -36,12 +51,7 @@ namespace YargSongBrowser.Browse
                 SongSort.MostThanked => a.Thanks.Value.CompareTo(b.Thanks.Value),
                 _ => string.CompareOrdinal(a.FileUpdated, b.FileUpdated),
             };
-            if (primary != 0) return descending ? -primary : primary;
-
-            int c = sort == SongSort.Title ? Text(a.Artist, b.Artist) : Text(a.Title, b.Title);
-            if (c == 0 && sort != SongSort.Title) c = Text(a.Artist, b.Artist);
-            if (c != 0) return c;
-            return BetterChartFirst(a, b);
+            return descending ? -primary : primary;
         }
 
         /// <summary>
