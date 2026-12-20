@@ -21,6 +21,16 @@ A BepInEx 5 plugin for [YARG](https://github.com/YARC-Official/YARG) that adds a
 
 Song charts are the work of their authors: each song shows its charter, and More Options opens a Rhythmverse song's page there.
 
+## Screenshots
+
+Browsing Rhythmverse's newest songs (Full Band + Keys), with the selected song's album art, details and difficulty rings in the sidebar:
+
+![The Song Browser page: songs sorted by date added, each row with album, RB CON tag, thanks, downloads and the store's icon, and the sidebar with album art and a Download Song button](docs/images/browse.webp)
+
+| More Options (Orange) | Sort By (Blue) |
+|---|---|
+| ![The More Options popup: open song page, browse store, parts, song previews, hide songs in my library](docs/images/more-options.webp) | ![The Sort By popup: most downloaded, date added, song, artist, charter](docs/images/sort-by.webp) |
+
 ## Install
 
 Get the release zip (`YargSongBrowser-<version>.zip`) and unzip it. **Close YARG** before installing.
@@ -61,6 +71,14 @@ On Windows none of this is needed: BepInEx loads through a `winhttp.dll` next to
 #### YARG.exe under Wine or Proton
 
 `install.sh` also handles a Windows YARG (`YARG.exe`) run through Wine or Proton: it installs the Windows BepInEx. Wine must then be told to load BepInEx's `winhttp.dll`: start YARG with `WINEDLLOVERRIDES="winhttp=n,b"` (Steam or Lutris launch options: `WINEDLLOVERRIDES="winhttp=n,b" %command%`).
+
+### Where downloaded songs go
+
+**Nothing to set up first.** Songs download to `~/YARG Songs/Downloads` (Linux) or `Documents\YARG Songs\Downloads` (Windows); the folder is made with the first download. Each song shows up in YARG's music library straight away, and again every time YARG starts with the plugin, whether or not that folder is one of YARG's own song folders.
+
+- **Another folder:** Orange (More Options) → **Download Folder** → pick or type a folder. The plugin also adds it to YARG's song folders (YARG's Settings → Songs). Songs already downloaded stay where they are.
+- **Keeping the default:** More Options also offers **Add Download Folder to YARG's Song Folders**. Worth doing if you ever start YARG without the plugin (on Linux, the launcher's Play button starts it without BepInEx): YARG then only finds the songs in its own song folders, after a rescan.
+- **Open Download Folder** (More Options) shows it in your file manager.
 
 ### After a YARG update
 
