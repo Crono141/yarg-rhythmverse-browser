@@ -2,7 +2,7 @@
 
 A BepInEx 5 plugin for [YARG](https://github.com/YARC-Official/YARG) that adds a **Song Browser** to YARG's main menu: browse, search, preview and download songs from song sites without leaving the game, then play them straight away. It works with a guitar, drums, a gamepad, a mouse or a keyboard. Two stores: [Rhythmverse](https://rhythmverse.co) and [Chorus Encore](https://www.enchor.us).
 
-**Status: 1.2.1 (2026-12-20). Needs nightly YARG** (tested on b4509). The repository is private for now.
+**Status: 1.2.1 (2026-12-20). Needs nightly YARG** (tested on b4509).
 
 ## What it does
 
