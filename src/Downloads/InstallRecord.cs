@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using Newtonsoft.Json;
 using YargSongBrowser.Sources;
@@ -28,6 +29,18 @@ namespace YargSongBrowser.Downloads
         [JsonProperty("size")] public long? SizeBytes;
         [JsonProperty("page")] public string DetailUrl = "";
         [JsonProperty("downloaded_at")] public string DownloadedAt = "";
+
+        /// <summary>
+        /// True when a CON download was converted into YARG's extracted layout by the colocated
+        /// RbCon2Yarg library (external processing - docs/LIBRARY.md). Absent for anything that
+        /// was stored as it came.
+        /// </summary>
+        [JsonProperty("converted", NullValueHandling = NullValueHandling.Ignore)]
+        public bool? Converted;
+
+        /// <summary>Soft failures from that conversion (original bytes were kept for those songs).</summary>
+        [JsonProperty("conversion_warnings", NullValueHandling = NullValueHandling.Ignore)]
+        public List<string> ConversionWarnings;
 
         public string Key => Source + ":" + FileId;
 

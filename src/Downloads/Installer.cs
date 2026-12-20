@@ -27,6 +27,11 @@ namespace YargSongBrowser.Downloads
     /// <c>song-browser.json</c>. CONs and .sng files are stored as they are (YARG reads them); zip, 7z and rar archives
     /// are unpacked. Everything is built in a staging folder first and moved into place at the end, so a failed or
     /// cancelled install never leaves half a song in the library. Re-installing (an update) replaces the old folder.
+    ///
+    /// A CON also goes through the external-processing hook (<see cref="IConConverter"/>) when one is present: the CON is
+    /// converted into YARG's extracted layout and that tree is kept only when at least one song was actually
+    /// processed; otherwise, and on any conversion failure, the CON is stored as it is. The hook never fails an
+    /// install. See docs/LIBRARY.md.
     /// </summary>
     public sealed class Installer
     {
@@ -40,10 +45,17 @@ namespace YargSongBrowser.Downloads
             { ".DS_Store", "Thumbs.db", "desktop.ini" };
 
         private readonly string _root;
+        private readonly IConConverter _conConverter;
+        private readonly Action<string> _log;
 
-        public Installer(string songsRoot)
+        /// <param name="songsRoot">The download folder.</param>
+        /// <param name="conConverter">The external-processing hook for CON files, or null (CONs are stored as they are).</param>
+        /// <param name="log">Optional one-line diagnostics (the plugin passes its logger).</param>
+        public Installer(string songsRoot, IConConverter conConverter = null, Action<string> log = null)
         {
             _root = Path.GetFullPath(songsRoot);
+            _conConverter = conConverter;
+            _log = log;
         }
 
         public InstallResult Install(string payloadPath, SongFile song, CancellationToken cancel = default)
@@ -62,9 +74,13 @@ namespace YargSongBrowser.Downloads
             try
             {
                 int files;
+                ConInstall con = null;
                 switch (kind)
                 {
                     case PayloadKind.Con:
+                        con = InstallCon(payloadPath, staging, song);
+                        files = con.Files;
+                        break;
                     case PayloadKind.Sng:
                         File.Copy(payloadPath, Path.Combine(staging, StoredFileName(song, kind)));
                         files = 1;
@@ -77,7 +93,13 @@ namespace YargSongBrowser.Downloads
                 }
 
                 cancel.ThrowIfCancellationRequested();
-                InstallRecord.For(song, kind, DateTime.UtcNow).Write(staging);
+                var record = InstallRecord.For(song, kind, DateTime.UtcNow);
+                if (con != null && con.Converted)
+                {
+                    record.Converted = true;
+                    record.ConversionWarnings = con.Warnings;
+                }
+                record.Write(staging);
 
                 string target = TargetFolder(song);
                 if (Directory.Exists(target)) Directory.Delete(target, recursive: true); // an update replaces the old copy
@@ -102,6 +124,58 @@ namespace YargSongBrowser.Downloads
                 TryDelete(staging);
                 TryDeleteIfEmpty(Path.Combine(_root, StagingFolderName));
             }
+        }
+
+        /// <summary>
+        /// Installs a CON. With the external-processing library available, the CON is converted into
+        /// YARG's extracted-package layout; that tree is kept only when at least one song was actually
+        /// processed - a CON that needed no processing is stored as it is, exactly as before the hook
+        /// existed. Any conversion failure degrades to storing the CON, so the hook never fails an
+        /// install.
+        /// </summary>
+        private ConInstall InstallCon(string payloadPath, string staging, SongFile song)
+        {
+            var result = new ConInstall();
+            if (_conConverter != null && _conConverter.Available)
+            {
+                try
+                {
+                    ConConversion conversion = _conConverter.Convert(payloadPath, staging);
+                    if (conversion.AnyProcessed && Directory.Exists(Path.Combine(staging, "songs")))
+                    {
+                        result.Files = CountFiles(staging);
+                        result.Converted = true;
+                        result.Warnings = conversion.Warnings;
+                        return result;
+                    }
+                    // Nothing was processed: drop whatever the conversion wrote and store the CON.
+                    TryDelete(Path.Combine(staging, "songs"));
+                }
+                catch (Exception e) when (e is ConConversionException || e is IOException ||
+                                          e is UnauthorizedAccessException || e is InvalidOperationException)
+                {
+                    _log?.Invoke("CON conversion failed; storing the file as-is: " + e.Message);
+                    TryDelete(Path.Combine(staging, "songs"));
+                }
+            }
+            File.Copy(payloadPath, Path.Combine(staging, StoredFileName(song, PayloadKind.Con)));
+            result.Files = 1;
+            return result;
+        }
+
+        private sealed class ConInstall
+        {
+            public int Files;
+            /// <summary>True when the extracted layout was kept (the CON was converted).</summary>
+            public bool Converted;
+            public List<string> Warnings;
+        }
+
+        private static int CountFiles(string folder)
+        {
+            int count = 0;
+            foreach (string _ in Directory.GetFiles(folder, "*", SearchOption.AllDirectories)) count++;
+            return count;
         }
 
         /// <summary>Deletes the staging folder a crash or forced quit left behind, so YARG never scans a half-built song.</summary>

@@ -107,6 +107,8 @@ Until there are releases, build it (next section) or take a built `YargSongBrows
 
 From Phase 2 on, three more DLLs go in the same folder: `SharpCompress.dll`, `Microsoft.Bcl.AsyncInterfaces.dll` and `System.Text.Encoding.CodePages.dll` (for unpacking downloads).
 
+**Optional:** the plugin uses an external CON converter, `RbCon2Yarg.dll`, if one is in the same folder. It isn't part of this project and isn't provided. Without it, Rock Band CONs are stored as they are, and YARG rejects some of them at scan time ("Mogg file uses unsupported encryption"). The plugin's BepInEx log says whether it found one, the first time a download folder opens.
+
 Setting `YargInstallDir` in `local.props` makes every build copy it there.
 
 ## 4. Build from source

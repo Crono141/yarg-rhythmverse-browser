@@ -26,4 +26,11 @@
     <PackageReference Include="xunit.runner.visualstudio" Version="2.8.2" />
   </ItemGroup>
 
+  <!-- The CON tests run on fake converters. To run them against an external converter library too, pass its path:
+       -p:RbCon2YargDll=<path to RbCon2Yarg.dll> (it isn't part of this project). -->
+  <ItemGroup>
+    <None Include="$(RbCon2YargDll)" Condition="'$(RbCon2YargDll)' != '' and Exists('$(RbCon2YargDll)')"
+          Link="RbCon2Yarg.dll" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
 </Project>

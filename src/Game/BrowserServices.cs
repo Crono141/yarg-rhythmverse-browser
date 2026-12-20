@@ -76,6 +76,11 @@ namespace YargSongBrowser.Game
         }
         private Task _opening;
 
+        // The external-processing hook, probed once per session: null when RbCon2Yarg.dll
+        // is not next to the plugin (CONs are then stored as they are - docs/LIBRARY.md).
+        private RbCon2YargConverter _conConverter;
+        private bool _conConverterProbed;
+
         /// <summary>Downloads in progress go here, outside every song folder (docs/LIBRARY.md).</summary>
         public static string WorkFolder => Path.Combine(Path.GetTempPath(), "YargSongBrowser-downloads");
 
@@ -108,7 +113,8 @@ namespace YargSongBrowser.Game
             var (queue, index) = await Task.Run(() =>
             {
                 var idx = new InstalledIndex(root);
-                return (new DownloadQueue(Sources, new Installer(root), idx, WorkFolder), idx);
+                var installer = new Installer(root, EnsureConverter(), msg => Plugin.Log.LogInfo(msg));
+                return (new DownloadQueue(Sources, installer, idx, WorkFolder), idx);
             });
             var old = Queue;
             queue.Changed += OnChanged;
@@ -121,6 +127,17 @@ namespace YargSongBrowser.Game
                 old.Dispose();
             }
             Plugin.Log.LogInfo($"Download folder opened: {root} ({index.Count} songs downloaded there before).");
+        }
+
+        /// <summary>Probes for the colocated external-processing library once per session.</summary>
+        private RbCon2YargConverter EnsureConverter()
+        {
+            if (!_conConverterProbed)
+            {
+                _conConverterProbed = true;
+                _conConverter = RbCon2YargConverter.TryLoad(msg => Plugin.Log.LogInfo(msg));
+            }
+            return _conConverter;
         }
 
         /// <summary>Raised on the queue's worker threads.</summary>

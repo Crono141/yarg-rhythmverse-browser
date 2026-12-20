@@ -23,7 +23,7 @@ How downloaded songs become permanent parts of YARG's library, show up within se
 
 **7z under Mono:** SharpCompress's 7z decoder fails on Ubuntu's Mono 6.8 (`MissingMethodException` on `ReadOnlySpan<T>.get_Item`), because that Mono's `mscorlib` lacks the `ref readonly` modifier that .NET Standard 2.1 code expects. YARG's own `mscorlib` has it (checked in its metadata), and Unity supports .NET Standard 2.1 libraries, so it should work in game; zip and CON installs and Newtonsoft passed under Mono. To confirm with a real 7z in YARG once downloads are wired in (Phase 3 or 4). If it ever fails there, that download fails with the error; nothing else breaks.
 
-**Shipped DLLs:** the plugin folder holds `YargSongBrowser.dll`, `SharpCompress.dll`, `Microsoft.Bcl.AsyncInterfaces.dll` and `System.Text.Encoding.CodePages.dll`. YARG already has System.Memory, System.Buffers, System.Numerics.Vectors and System.Runtime.CompilerServices.Unsafe, so those aren't shipped (a second copy could clash).
+**Shipped DLLs:** the plugin folder holds `YargSongBrowser.dll`, `SharpCompress.dll`, `Microsoft.Bcl.AsyncInterfaces.dll` and `System.Text.Encoding.CodePages.dll`. YARG already has System.Memory, System.Buffers, System.Numerics.Vectors and System.Runtime.CompilerServices.Unsafe, so those aren't shipped (a second copy could clash). An optional `RbCon2Yarg.dll` (the CON external-processing hook, "CON external processing" below) is a manual copy, not part of the build.
 
 ## Being in a library folder isn't enough on its own
 
@@ -78,10 +78,10 @@ Researched in YARG.Core (stable v0.15.0 and nightly behave the same), Nautilus, 
 
 **What the plugin should do:**
 
-1. **Store CONs as-is.** Extracting to ex-CON gains nothing, because the same mogg check applies to extracted folders.
-2. **Flag encrypted songs right after download**, from the single-folder scan's bad-songs output (no extra parser needed). Show "Can't play: encrypted audio" on the song, per song for packs, and offer to delete the file.
+1. **Store CONs as-is.** Extracting to ex-CON gains nothing, because the same mogg check applies to extracted folders. (With the external-processing hook below in place, a CON is converted to the extracted layout with its audio processed instead — see "CON external processing".)
+2. **Flag encrypted songs right after download**, from the single-folder scan's bad-songs output (no extra parser needed). Show "Can't play: encrypted audio" on the song, per song for packs, and offer to delete the file. Still worth doing: it covers CONs the hook could not process (they keep the warning path below).
 3. **Later, optionally:** check before downloading by reading just the CON's file table and the mogg's first bytes with HTTP range requests. That needs an STFS reader (YARGLE `src-tauri/src/stfs/`, MIT) and hosts that allow range requests. Not verified.
-4. **Decryption is out of scope for now.** YARGLE decrypts in place inside the CON with the `themethod3` Rust crate; LemmeGetThatSong shells out to Onyx. Either would be an optional, player-started action after a license and legal check.
+4. **An external converter hook (2026-12-19)**: see "CON external processing" below.
 
 **Nautilus isn't needed and wouldn't work here.** It's a .NET Framework WinForms app for Windows, whose decryption is in a closed DLL shipped only with its releases. It runs under Wine with known issues and has no headless mode: its command-line switches only open GUI windows. Its "Extract to YARG exCON" output is the ex-CON layout above with the moggs decrypted, so its only advantage over a plain CON is the decryption. Its own changelog says converting CONs for YARG is no longer necessary.
 
@@ -90,3 +90,14 @@ Researched in YARG.Core (stable v0.15.0 and nightly behave the same), Nautilus, 
 **First real data point (2026-12-19):** the most-downloaded file on Rhythmverse ("Sweet Child o' Mine", a CON by Farottone) has encrypted audio; YARG's scanner rejected it ("Mogg file uses unsupported encryption").
 
 **Still to measure on real downloads:** what share of Rhythmverse's CONs have encrypted audio. Crono141's first test downloads will tell us; the 100-song sample in the handoff didn't look at audio.
+
+## CON external processing (RbCon2Yarg.dll)
+
+Built 2026-12-19. When an external converter library, `RbCon2Yarg.dll`, is next to the plugin, Rock Band CON downloads go through it; without it nothing changes. There's no setting or UI. **The library isn't part of this project and isn't provided.**
+
+**How it is wired in:**
+
+- `src/Downloads/IConConverter.cs`: the hook interface. `RbCon2YargConverter.cs` loads `RbCon2Yarg.dll` **reflectively** from the plugin's own folder (`BepInEx/plugins/YargSongBrowser/`) and calls `RbCon2Yarg.Converter.ConvertFile(string con, string destination)`, so the plugin builds and runs without it. The probe runs once per session when a download folder is opened; its outcome is logged (`External processing active: ...` / `... not next to the plugin; ...`).
+- `Installer.InstallCon`: for a CON download with the hook available, the CON is converted into the staging folder. The converted tree is kept **only when at least one song was actually processed**; otherwise the CON is stored as it is, and any conversion failure also falls back to storing the CON, so the hook never fails an install. A converted song's `song-browser.json` records `"converted": true` plus any warnings (`conversion_warnings`).
+- The tests run on fake converters; pass `-p:RbCon2YargDll=<path>` to run them against a real library.
+
