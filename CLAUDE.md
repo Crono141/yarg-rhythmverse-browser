@@ -30,4 +30,5 @@ dotnet run --project tools/SongQuery -- search "Iron Maiden" --instrument drums
 - A file that starts from another project's code gets a header comment naming the source repo and file, and `THIRD_PARTY_NOTICES.md` is updated in the same commit.
 - Commit at the end of each checklist item. Don't start a phase before Crono141 has passed the previous phase's check.
 - Crono141 runs Linux (CachyOS, Bazzite): test paths and scripts on Linux first; keep Windows working.
+- `installer/install.sh` and `installer/install.ps1` are shared with the keyboard plugin (Crono141/yarg-onscreen-keyboard) and must stay identical in both repos: change them here, copy them there, and raise `INSTALLER_VERSION` / `$InstallerVersion` when they change. Test them against a mock `HOME` / `LOCALAPPDATA` (pwsh is a dotnet tool) before shipping.
 - `reference/` holds cloned prior-art repos (YARG, YargNetplay, YARG-Setlist-Bridge, YARGLE). It's git-ignored; read it, don't build it.

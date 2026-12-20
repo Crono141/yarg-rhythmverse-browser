@@ -1,35 +1,37 @@
 #!/usr/bin/env bash
-# YARG Song Browser installer for Linux: installs BepInEx 5 (if needed) and the Song Browser plugin from this folder
-# into YARG.
-# Run: bash install.sh [<YARG folder>]        Run it again any time to update the plugin.
+# YARG plugin installer for Linux: installs BepInEx 5 (if needed) and the plugins in this folder's plugins/ into YARG.
+# The same script ships with YARG Song Browser and YARG On-Screen Keyboard (kept identical in both repos,
+# installer/install.sh), and both share what it sets up: one kept copy, one auto-reinstall, one app shortcut.
+#
+# Run: bash install.sh [<YARG folder>]        Run it again any time to update.
 #      bash install.sh --remove-auto-reinstall
-#      bash install.sh --uninstall [<YARG folder>]
+#      bash install.sh --uninstall [<YARG folder>]   (removes this release's plugins)
 #
 # Native Linux YARG: the YARC Launcher's Play button starts YARG without BepInEx (only run_bepinex.sh loads it), so
-# this adds a "YARG (Song Browser)" app shortcut. The shortcut also puts BepInEx and your plugins back first if a YARG
+# this adds a "YARG (with plugins)" app shortcut. The shortcut also puts BepInEx and your plugins back first if a YARG
 # update removed them, and saves a copy of your plugins and their settings after you quit.
 # YARG.exe under Wine/Proton: installs the Windows BepInEx; Wine must load its winhttp.dll (see the message at the end).
 #
 # A YARC Launcher update replaces the YARG folder, which removes BepInEx and every plugin. The installer can set up an
-# auto-reinstall: a copy of this installer in ~/.local/share/YargSongBrowser, run with --auto by a systemd user path
-# unit when the launcher changes an install, and every 30 minutes. It restores BepInEx, the Song Browser, and the
-# copy it keeps of each install's BepInEx/plugins and BepInEx/config (other plugins, such as the on-screen keyboard,
-# and all their settings).
+# auto-reinstall: a copy of this installer and of every plugin it installed, in ~/.local/share/YargPlugins, run with
+# --auto by a systemd user path unit when the launcher changes an install, and every 30 minutes. It restores
+# BepInEx, the copy it keeps of each install's BepInEx/plugins and BepInEx/config (every plugin, any installer's, and
+# all their settings), and the plugins it installed itself.
 #
 # Adapted from YargNetplay's installer/install.sh (https://github.com/Johnnycyan/YargNetplay, MIT, Copyright (c) 2026
 # Johnnycyan): finding launcher installs, the pinned BepInEx download, the shortcut and the systemd auto-reinstall.
 set -euo pipefail
 
+# Raised when the script changes; the kept copy is only replaced by the same or a newer one.
+INSTALLER_VERSION=2
+
 BEPINEX_VERSION="5.4.23.6"
 BASE_URL="https://github.com/BepInEx/BepInEx/releases/download/v$BEPINEX_VERSION"
-# Pinned and checksum-verified; this is the version the plugin is tested with.
+# Pinned and checksum-verified; this is the version the plugins are tested with.
 LINUX_ZIP="BepInEx_linux_x64_$BEPINEX_VERSION.zip"
 LINUX_SHA256="f8ac87a97fb1ef85451c04ace1fddb7dd7eb0b079c179b989d6bc462c98bd365"
 WIN_ZIP="BepInEx_win_x64_$BEPINEX_VERSION.zip"
 WIN_SHA256="6c57a714a892efb4e9e1fef63d608a3391f30ec984031c465404e4ee381a0755"
-
-PLUGIN=YargSongBrowser
-NAME="YARG Song Browser"
 
 step() { printf '\n\033[36m%s\033[0m\n' "$*"; }
 fail() { printf '\n\033[31m%s\033[0m\n' "$*" >&2; exit 1; }
@@ -37,20 +39,23 @@ warn() { printf '\033[33m%s\033[0m\n' "$*"; }
 # Asks on the terminal; with no terminal (run from a file manager or a script), takes the default answer.
 ask() { if ( : < /dev/tty ) 2>/dev/null; then read -r -p "$1" "$2" < /dev/tty; else printf -v "$2" ''; fi; }
 
-# The installer's own folder: its copy of this script and the plugin, the BepInEx download, the snapshots of each
-# install's plugins and settings, and the auto-reinstall's list and log.
-DATA_DIR="${XDG_DATA_HOME:-$HOME/.local/share}/YargSongBrowser"
-KEEP_DIR="$DATA_DIR/installer"           # install.sh + plugin/ (what a reinstall copies)
+DATA_HOME="${XDG_DATA_HOME:-$HOME/.local/share}"
+# The installer's own folder: its copy of this script, every plugin it installed, the BepInEx download, the snapshots
+# of each install's plugins and settings, and the auto-reinstall's list and log.
+DATA_DIR="$DATA_HOME/YargPlugins"
+KEEP_DIR="$DATA_DIR/installer"           # install.sh (what the shortcut and the auto-reinstall run)
+KEPT_PLUGINS="$DATA_DIR/plugins"         # plugins/<folder>/: each plugin's files, name.txt and usage.txt
 CACHE_DIR="$DATA_DIR/cache"
 SNAP_DIR="$DATA_DIR/snapshots"           # one folder per install: plugins/ and config/
 WATCH_LIST="$DATA_DIR/auto-reinstall.txt"
 LOG_FILE="$DATA_DIR/auto-reinstall.log"
 UNIT_DIR="${XDG_CONFIG_HOME:-$HOME/.config}/systemd/user"
-UNIT=yarg-song-browser-reinstall
-APPS_DIR="${XDG_DATA_HOME:-$HOME/.local/share}/applications"
+UNIT=yarg-plugins-reinstall
+APPS_DIR="$DATA_HOME/applications"
+SHORTCUT_PREFIX=yarg-plugins-
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-SOURCE_PLUGIN="$HERE/plugin"             # the plugin's DLLs, next to this script in the release zip
+RELEASE_PLUGINS="$HERE/plugins"          # plugins/<folder>/ next to this script in a release zip
 
 MODE=install
 case "${1:-}" in
@@ -65,6 +70,24 @@ command -v sha256sum >/dev/null || fail "This installer needs 'sha256sum' (coreu
 if command -v curl >/dev/null; then download() { curl -fsSL "$1" -o "$2"; }
 elif command -v wget >/dev/null; then download() { wget -q "$1" -O "$2"; }
 else fail "This installer needs curl or wget."; fi
+
+# ------------------------------------------------------------ plugins
+
+# The plugin folders in a plugins/ folder: each holds at least one DLL; its folder name is its BepInEx/plugins folder.
+plugins_in() { # folder
+    local dir
+    for dir in "$1"/*/; do
+        dir="${dir%/}"
+        compgen -G "$dir/*.dll" >/dev/null && echo "$dir"
+    done
+    return 0
+}
+
+plugin_name() { # plugin folder -> display name (name.txt), else the folder name
+    local name=""
+    [ -f "$1/name.txt" ] && name="$(head -n 1 "$1/name.txt" | tr -d '\r')"
+    echo "${name:-$(basename "$1")}"
+}
 
 # ------------------------------------------------------------ find YARG
 
@@ -81,13 +104,13 @@ game_kind() {
 # Older launchers kept "download_location" in YARC/Launcher/settings.json.
 LAUNCHER_ID=in.yarg.launcher
 launcher_roots() {
-    local data="${XDG_DATA_HOME:-$HOME/.local/share}" config="${XDG_CONFIG_HOME:-$HOME/.config}"
+    local config="${XDG_CONFIG_HOME:-$HOME/.config}"
     local flatpak="$HOME/.var/app/$LAUNCHER_ID" settings
     for settings in "$config/$LAUNCHER_ID/settings.json" "$flatpak/config/$LAUNCHER_ID/settings.json" \
-                    "$data/YARC/Launcher/settings.json" "$config/YARC/Launcher/settings.json"; do
+                    "$DATA_HOME/YARC/Launcher/settings.json" "$config/YARC/Launcher/settings.json"; do
         [ -f "$settings" ] && sed -n 's/.*"download\(Location\|_location\)" *: *"\([^"]*\)".*/\2/p' "$settings"
     done
-    printf '%s\n' "$data/YARC" "$flatpak/data/YARC" "$config/YARC" "$HOME/YARC"
+    printf '%s\n' "$DATA_HOME/YARC" "$flatpak/data/YARC" "$config/YARC" "$HOME/YARC"
 }
 
 # Every YARG version under a download location, a "YARG Installs" folder, an install's "<id>" folder or a YARG folder.
@@ -153,7 +176,17 @@ bepinex_installed() { # folder
     esac
 }
 
-plugin_installed() { bepinex_installed "$1" && [ -f "$1/BepInEx/plugins/$PLUGIN/$PLUGIN.dll" ]; }
+# BepInEx and every plugin the installer keeps are in place.
+all_installed() { # folder
+    local t="$1" plugin file
+    bepinex_installed "$t" || return 1
+    while IFS= read -r plugin; do
+        for file in "$plugin"/*.dll; do
+            [ -f "$t/BepInEx/plugins/$(basename "$plugin")/$(basename "$file")" ] || return 1
+        done
+    done < <(plugins_in "$KEPT_PLUGINS")
+    return 0
+}
 
 # Points run_bepinex.sh (which starts the game with BepInEx loaded) at YARG.
 set_executable() { # folder
@@ -166,22 +199,25 @@ set_executable() { # folder
 
 # ------------------------------------------------------------ install
 
-# The plugin files to install: the release zip's plugin/ folder, or the kept copy when run from there.
-plugin_source() {
-    if [ -f "$SOURCE_PLUGIN/$PLUGIN.dll" ]; then echo "$SOURCE_PLUGIN"
-    elif [ -f "$KEEP_DIR/plugin/$PLUGIN.dll" ]; then echo "$KEEP_DIR/plugin"
-    else fail "$PLUGIN.dll isn't in a plugin folder next to this script. Unzip the whole release first."; fi
+# The plugins to install: the release zip's plugins/, or every kept plugin when run from the kept copy.
+plugin_sources() {
+    if [ "$HERE" != "$KEEP_DIR" ] && [ -n "$(plugins_in "$RELEASE_PLUGINS")" ]; then plugins_in "$RELEASE_PLUGINS"
+    else plugins_in "$KEPT_PLUGINS"; fi
 }
 
-# Keeps this script and the plugin, for the shortcut and the auto-reinstall to use after the release zip is gone.
+# Keeps this script (unless a newer one is kept already) and this release's plugins, for the shortcut and the
+# auto-reinstall to use after the release zip is gone.
 keep_copy() {
-    local src
-    src="$(plugin_source)"
-    mkdir -p "$KEEP_DIR/plugin"
+    local kept=0 plugin dest
+    mkdir -p "$KEEP_DIR" "$KEPT_PLUGINS"
     [ "$HERE" = "$KEEP_DIR" ] && return 0
-    cp -f "${BASH_SOURCE[0]}" "$KEEP_DIR/install.sh"
-    rm -f "$KEEP_DIR/plugin/"*.dll
-    cp -f "$src/"*.dll "$KEEP_DIR/plugin/"
+    [ -f "$KEEP_DIR/install.sh" ] && kept="$(sed -n 's/^INSTALLER_VERSION=\([0-9]*\).*/\1/p' "$KEEP_DIR/install.sh" | head -n 1)"
+    [ "${kept:-0}" -le "$INSTALLER_VERSION" ] && cp -f "${BASH_SOURCE[0]}" "$KEEP_DIR/install.sh"
+    while IFS= read -r plugin; do
+        dest="$KEPT_PLUGINS/$(basename "$plugin")"
+        rm -rf "$dest"
+        cp -a "$plugin" "$dest"
+    done < <(plugins_in "$RELEASE_PLUGINS")
 }
 
 # Saves the install's BepInEx/plugins and BepInEx/config, so a reinstall brings back every plugin and its settings.
@@ -189,6 +225,7 @@ snapshot() { # folder
     local t="$1" snap
     bepinex_installed "$t" || return 0
     snap="$(snap_of "$t")"
+    rm -rf "$snap.new"
     mkdir -p "$snap.new"
     [ -d "$t/BepInEx/plugins" ] && cp -a "$t/BepInEx/plugins" "$snap.new/plugins"
     [ -d "$t/BepInEx/config" ] && cp -a "$t/BepInEx/config" "$snap.new/config"
@@ -199,23 +236,23 @@ snapshot() { # folder
 shortcut() { # folder
     local t="$1" id file
     id="$(basename "$(dirname "$t")")"
-    file="$APPS_DIR/yarg-song-browser-$id.desktop"
+    file="$APPS_DIR/$SHORTCUT_PREFIX$id.desktop"
     mkdir -p "$APPS_DIR"
     cat > "$file" <<EOF
 [Desktop Entry]
 Type=Application
-Name=YARG (Song Browser) $(label "$t")
-Comment=YARG with BepInEx and the Song Browser; puts them back first if a YARG update removed them
+Name=YARG (with plugins) $(label "$t")
+Comment=YARG with BepInEx and your plugins; puts them back first if a YARG update removed them
 Exec=bash "$KEEP_DIR/install.sh" --play "$t"
 Path=$t
 Icon=$t/YARG_Data/Resources/UnityPlayer.png
 Terminal=false
 Categories=Game;
 EOF
-    echo "  Added the app shortcut \"YARG (Song Browser) $(label "$t")\"."
+    echo "  App shortcut: \"YARG (with plugins) $(label "$t")\"."
 }
 
-# The plugin's files, listed in installed-files.txt in its folder: files an older version installed that this one no
+# A plugin's files, listed in installed-files.txt in its folder: files an older version installed that this one no
 # longer ships are removed; files the installer didn't put there (copied by hand) are left alone.
 MANIFEST=installed-files.txt
 copy_plugin() { # source folder, plugin folder
@@ -234,7 +271,7 @@ copy_plugin() { # source folder, plugin folder
 # App shortcuts for installs the launcher has since deleted (a removed YARG version).
 remove_stale_shortcuts() {
     local file path
-    for file in "$APPS_DIR"/yarg-song-browser-*.desktop; do
+    for file in "$APPS_DIR/$SHORTCUT_PREFIX"*.desktop; do
         [ -f "$file" ] || continue
         path="$(sed -n 's/^Path=//p' "$file" | head -n 1)"
         [ -n "$path" ] && [ ! -d "$(dirname "$path")" ] && rm -f "$file"
@@ -245,12 +282,10 @@ remove_stale_shortcuts() {
 wine_note=0
 native_note=0
 install_into() { # folder
-    local t="$1" kind src snap fresh=0
+    local t="$1" kind snap fresh=0 plugin zip
     kind="$(game_kind "$t")"
-    src="$(plugin_source)"
     step "Installing into $(label "$t"): $t"
 
-    local zip
     if bepinex_installed "$t"; then
         echo "  BepInEx is already installed."
     elif [ "$kind" = native ]; then
@@ -267,7 +302,7 @@ install_into() { # folder
     [ "$kind" = native ] && set_executable "$t"
 
     # BepInEx had to be installed: a YARG update removed it, and with it every plugin and setting. Put back the copy
-    # saved from this install (the Song Browser itself is copied again below, so the newest one wins).
+    # saved from this install (the plugins are copied again below, so the newest ones win).
     snap="$(snap_of "$t")"
     if [ "$fresh" = 1 ] && [ -d "$snap" ]; then
         mkdir -p "$t/BepInEx"
@@ -276,8 +311,10 @@ install_into() { # folder
         echo "  Restored your plugins and their settings from the copy saved before the update."
     fi
 
-    copy_plugin "$src" "$t/BepInEx/plugins/$PLUGIN"
-    echo "  Installed $NAME."
+    while IFS= read -r plugin; do
+        copy_plugin "$plugin" "$t/BepInEx/plugins/$(basename "$plugin")"
+        echo "  Installed $(plugin_name "$plugin")."
+    done < <(plugin_sources)
 
     if [ "$kind" = native ]; then shortcut "$t"; native_note=1; else wine_note=1; fi
 }
@@ -289,7 +326,7 @@ unit_path() { printf %s "$1" | sed 's/%/%%/g'; }  # systemd unit files take spac
 
 add_watched() { # folders
     mkdir -p "$DATA_DIR"
-    { watched_folders; printf '%s\n' "$@"; } | awk '!seen[$0]++' | while IFS= read -r dir; do
+    { watched_folders; printf '%s\n' "$@"; } | awk 'NF && !seen[$0]++' | while IFS= read -r dir; do
         [ -d "$(dirname "$dir")" ] && echo "$dir"
     done > "$WATCH_LIST.tmp"
     mv -f "$WATCH_LIST.tmp" "$WATCH_LIST"
@@ -300,7 +337,7 @@ enable_auto() {
     mkdir -p "$UNIT_DIR"
     cat > "$UNIT_DIR/$UNIT.service" <<EOF
 [Unit]
-Description=Put BepInEx and YARG plugins back after a YARG update (YARG Song Browser)
+Description=Put BepInEx and YARG plugins back after a YARG update
 
 [Service]
 Type=oneshot
@@ -309,7 +346,7 @@ EOF
     # Started when the launcher changes the folder holding an install ("YARG Installs/<id>", which gets a new tag.txt
     # and installation folder on every update), and every 30 minutes and at login in case a change was missed.
     {
-        printf '[Unit]\nDescription=Watch YARG installs for updates (YARG Song Browser)\n\n[Path]\n'
+        printf '[Unit]\nDescription=Watch YARG installs for updates (YARG plugins)\n\n[Path]\n'
         watched_folders | while IFS= read -r dir; do
             echo "PathModified=$(unit_path "$(dirname "$dir")")"
             echo "PathChanged=$(unit_path "$(dirname "$dir")/tag.txt")"
@@ -318,7 +355,7 @@ EOF
     } > "$UNIT_DIR/$UNIT.path"
     cat > "$UNIT_DIR/$UNIT.timer" <<EOF
 [Unit]
-Description=Check YARG installs for missing plugins (YARG Song Browser)
+Description=Check YARG installs for missing plugins
 
 [Timer]
 OnStartupSec=1min
@@ -335,20 +372,24 @@ EOF
 
 auto_enabled() { [ -f "$UNIT_DIR/$UNIT.path" ]; }
 
-disable_auto() {
+disable_units() { # unit base name
     if command -v systemctl >/dev/null; then
-        systemctl --user disable --now "$UNIT.path" "$UNIT.timer" >/dev/null 2>&1 || true
-        rm -f "$UNIT_DIR/$UNIT.service" "$UNIT_DIR/$UNIT.path" "$UNIT_DIR/$UNIT.timer"
-        systemctl --user daemon-reload 2>/dev/null || true
+        systemctl --user disable --now "$1.path" "$1.timer" >/dev/null 2>&1 || true
     fi
+    rm -f "$UNIT_DIR/$1.service" "$UNIT_DIR/$1.path" "$UNIT_DIR/$1.timer"
+    command -v systemctl >/dev/null && systemctl --user daemon-reload 2>/dev/null || true
+}
+
+disable_auto() {
+    disable_units "$UNIT"
     rm -f "$WATCH_LIST"
 }
 
-log() { echo "$(date '+%Y-%m-%d %H:%M:%S') $*" >> "$LOG_FILE"; }
+log() { mkdir -p "$DATA_DIR"; echo "$(date '+%Y-%m-%d %H:%M:%S') $*" >> "$LOG_FILE"; }
 
 # Run by systemd. Waits until the launcher has stopped writing to the watched installs (changes under BepInEx/ are the
-# plugins' own and don't count), then reinstalls where YARG is back but BepInEx or the plugin is gone, and refreshes
-# the saved copy where everything is in place.
+# plugins' own and don't count), then reinstalls where YARG is back but BepInEx or a plugin is gone, and refreshes the
+# saved copy where everything is in place.
 run_auto() {
     local folders=() dir busy tries=0 status
     while IFS= read -r dir; do folders+=("$dir"); done < <(watched_folders)
@@ -373,7 +414,7 @@ run_auto() {
     remove_stale_shortcuts
     for dir in "${folders[@]}"; do
         [ "$(game_kind "$dir")" != none ] || continue
-        if plugin_installed "$dir"; then snapshot "$dir"; continue; fi
+        if all_installed "$dir"; then snapshot "$dir"; continue; fi
         log "Reinstalling into $dir"
         set +e
         (set -e; install_into "$dir") >> "$LOG_FILE" 2>&1
@@ -391,11 +432,11 @@ run_play() { # folder, then YARG's own arguments
     [ "$(game_kind "$t")" = native ] || fail "$t doesn't contain YARG's Linux build."
     # In a subshell: a failed reinstall (no network for BepInEx) must not stop YARG from starting. (Not with "|| true":
     # that would switch off set -e inside it.)
-    if ! plugin_installed "$t"; then
+    if ! all_installed "$t"; then
         log "Reinstalling into $t before starting YARG"
         set +e
         (set -e; install_into "$t") >> "$LOG_FILE" 2>&1
-        [ $? = 0 ] || log "  Failed to reinstall into $t; starting YARG without the Song Browser."
+        [ $? = 0 ] || log "  Failed to reinstall into $t; starting YARG as it is."
         set -e
     fi
     cd "$t"
@@ -405,20 +446,60 @@ run_play() { # folder, then YARG's own arguments
     snapshot "$t" || true
 }
 
-# Removes the Song Browser from one install, its shortcut, its saved copy, and the install from the auto-reinstall
-# (turned off when no install is left). BepInEx, other plugins and downloaded songs stay.
+# Removes this release's plugins from one install and from its saved copy. BepInEx, other plugins and downloaded songs
+# stay.
 uninstall_from() { # folder
-    local t="$1" id
-    rm -rf "$t/BepInEx/plugins/$PLUGIN"
+    local t="$1" id plugin folder
     id="$(basename "$(dirname "$t")")"
-    rm -f "$APPS_DIR/yarg-song-browser-$id.desktop"
-    rm -rf "${SNAP_DIR:?}/${id:?}"
-    if [ -f "$WATCH_LIST" ]; then
-        watched_folders | grep -vxF "$t" > "$WATCH_LIST.tmp" || true
-        mv -f "$WATCH_LIST.tmp" "$WATCH_LIST"
-        if [ -z "$(watched_folders)" ]; then disable_auto; echo "The auto-reinstall is off."; fi
+    while IFS= read -r plugin; do
+        folder="$(basename "$plugin")"
+        rm -rf "${t:?}/BepInEx/plugins/${folder:?}" "${SNAP_DIR:?}/${id:?}/plugins/${folder:?}"
+        echo "Removed $(plugin_name "$plugin") from $t."
+    done < <(plugins_in "$RELEASE_PLUGINS")
+}
+
+# After an uninstall: the auto-reinstall no longer brings these plugins back anywhere, and is turned off (with the
+# shortcuts) once the installer keeps no plugin at all.
+forget_release_plugins() {
+    local plugin
+    while IFS= read -r plugin; do rm -rf "${KEPT_PLUGINS:?}/$(basename "$plugin")"; done < <(plugins_in "$RELEASE_PLUGINS")
+    if [ -z "$(plugins_in "$KEPT_PLUGINS")" ]; then
+        disable_auto
+        rm -f "$APPS_DIR/$SHORTCUT_PREFIX"*.desktop
+        echo "No plugins from this installer are left: the auto-reinstall and the app shortcuts are removed."
     fi
-    echo "Removed $NAME from $t (BepInEx, other plugins and your downloaded songs stay)."
+}
+
+# ------------------------------------------------------------ moving from the Song Browser's first installer
+
+# YARG Song Browser 1.x set this up as its own: ~/.local/share/YargSongBrowser, yarg-song-browser-reinstall units and
+# yarg-song-browser-*.desktop shortcuts. Moved here once: its kept plugin, snapshots, BepInEx download and watched
+# installs, and its auto-reinstall (turned on here if it was on there).
+OLD_DIR="$DATA_HOME/YargSongBrowser"
+OLD_UNIT=yarg-song-browser-reinstall
+migrated_auto=0
+migrate_old_installer() {
+    local had_units=0 snap file
+    [ -d "$OLD_DIR" ] || [ -f "$UNIT_DIR/$OLD_UNIT.path" ] || return 0
+    [ -f "$UNIT_DIR/$OLD_UNIT.path" ] && had_units=1
+    disable_units "$OLD_UNIT"
+    mkdir -p "$DATA_DIR" "$KEPT_PLUGINS" "$SNAP_DIR" "$CACHE_DIR"
+    if compgen -G "$OLD_DIR/installer/plugin/*.dll" >/dev/null && [ ! -d "$KEPT_PLUGINS/YargSongBrowser" ]; then
+        mkdir -p "$KEPT_PLUGINS/YargSongBrowser"
+        cp -f "$OLD_DIR/installer/plugin/"*.dll "$KEPT_PLUGINS/YargSongBrowser/"
+        echo "YARG Song Browser" > "$KEPT_PLUGINS/YargSongBrowser/name.txt"
+    fi
+    for snap in "$OLD_DIR/snapshots"/*/; do
+        [ -d "$snap" ] && [ ! -d "$SNAP_DIR/$(basename "$snap")" ] && cp -a "${snap%/}" "$SNAP_DIR/"
+    done
+    for file in "$OLD_DIR/cache"/*.zip; do [ -f "$file" ] && [ ! -f "$CACHE_DIR/$(basename "$file")" ] && cp "$file" "$CACHE_DIR/"; done
+    if [ -f "$OLD_DIR/auto-reinstall.txt" ]; then
+        while IFS= read -r file; do [ -n "$file" ] && add_watched "$file"; done < "$OLD_DIR/auto-reinstall.txt"
+    fi
+    for file in "$APPS_DIR"/yarg-song-browser-*.desktop; do [ -f "$file" ] && rm -f "$file"; done
+    rm -rf "${OLD_DIR:?}"
+    [ "$had_units" = 1 ] && migrated_auto=1
+    echo "Moved the Song Browser's earlier installer setup to $DATA_DIR."
 }
 
 # ------------------------------------------------------------ main
@@ -428,9 +509,16 @@ case "$MODE" in
     play) mkdir -p "$DATA_DIR"; run_play "${1:?the YARG folder}" "${@:2}"; exit 0 ;;
     remove)
         disable_auto
-        printf '\033[32mThe auto-reinstall is off.\033[0m %s stays installed until the next YARG update.\n' "$NAME"
+        printf '\033[32mThe auto-reinstall is off.\033[0m Your plugins stay installed until the next YARG update.\n'
         exit 0 ;;
 esac
+
+if [ "$MODE" = install ] && [ -z "$(plugin_sources)" ]; then
+    fail "There are no plugins in a plugins folder next to this script. Unzip the whole release first."
+fi
+if [ "$MODE" = uninstall ] && [ -z "$(plugins_in "$RELEASE_PLUGINS")" ]; then
+    fail "Run --uninstall from the unzipped release of the plugin to remove: it removes the plugins in its plugins folder."
+fi
 
 targets=()
 if [ $# -ge 1 ]; then
@@ -473,8 +561,12 @@ if [ $# -ge 1 ] && [ "$(game_kind "${targets[0]}")" = none ]; then
     [ ${#targets[@]} -gt 0 ] || fail "$given doesn't contain YARG.x86_64 or YARG.exe, or YARG installs from the launcher."
 fi
 
+migrate_old_installer
+
 if [ "$MODE" = uninstall ]; then
     for t in "${targets[@]}"; do uninstall_from "$t"; done
+    forget_release_plugins
+    echo "BepInEx, other plugins and your downloaded songs stay."
     exit 0
 fi
 
@@ -489,13 +581,18 @@ for t in "${targets[@]}"; do
     snapshot "$t"
 done
 
+# The shortcut for every other watched install too (it starts the kept copy, which may be new).
+while IFS= read -r dir; do
+    [ "$(game_kind "$dir")" = native ] && [ ! -f "$APPS_DIR/$SHORTCUT_PREFIX$(basename "$(dirname "$dir")").desktop" ] && shortcut "$dir"
+done < <(watched_folders)
+
 # Auto-reinstall: only for launcher installs (a tag.txt next to the folder), since only the launcher replaces them.
 launcher_targets=()
 for t in "${targets[@]}"; do is_launcher_install "$t" && launcher_targets+=("$t"); done
 auto=0; answer=""; choice=""
-if [ ${#launcher_targets[@]} -gt 0 ]; then
-    add_watched "${launcher_targets[@]}"
-    if auto_enabled; then auto=1
+if [ ${#launcher_targets[@]} -gt 0 ] || [ "$migrated_auto" = 1 ]; then
+    [ ${#launcher_targets[@]} -gt 0 ] && add_watched "${launcher_targets[@]}"
+    if auto_enabled || [ "$migrated_auto" = 1 ]; then auto=1
     else
         echo
         echo "A YARG update from the YARC Launcher removes BepInEx and all plugins."
@@ -513,15 +610,17 @@ if [ ${#launcher_targets[@]} -gt 0 ]; then
 fi
 
 printf '\n\033[32mDone.\033[0m\n'
+while IFS= read -r plugin; do
+    [ -f "$plugin/usage.txt" ] && echo "$(plugin_name "$plugin"): $(head -n 1 "$plugin/usage.txt" | tr -d '\r')"
+done < <(plugin_sources)
 if [ "$native_note" = 1 ]; then
-    echo "Start YARG from the \"YARG (Song Browser)\" app shortcut, then choose Song Browser in the main menu."
-    echo "The YARC Launcher's Play button starts YARG without BepInEx, so without the Song Browser."
-    echo "Bazzite or SteamOS Game Mode: add the shortcut to Steam as a non-Steam game."
+    echo "Start YARG from the \"YARG (with plugins)\" app shortcut. The YARC Launcher's Play button starts YARG without"
+    echo "BepInEx, so without any plugins. Bazzite or SteamOS Game Mode: add the shortcut to Steam as a non-Steam game."
 fi
 if [ "$wine_note" = 1 ]; then
     echo "Wine/Proton: Wine must load BepInEx's winhttp.dll. Start YARG with WINEDLLOVERRIDES=\"winhttp=n,b\""
     echo "(Steam/Lutris launch options: WINEDLLOVERRIDES=\"winhttp=n,b\" %command%)."
 fi
 if [ "$auto" = 0 ] && [ "$native_note" = 0 ]; then
-    echo "If the YARC Launcher updates or verifies YARG, it removes BepInEx. Run this installer again if the Song Browser disappears."
+    echo "If the YARC Launcher updates or verifies YARG, it removes BepInEx. Run this installer again if your plugins disappear."
 fi

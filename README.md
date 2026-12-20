@@ -2,7 +2,7 @@
 
 A BepInEx 5 plugin for [YARG](https://github.com/YARC-Official/YARG) that adds a **Song Browser** to YARG's main menu: browse, search, preview and download songs from song sites without leaving the game, then play them straight away. It works with a guitar, drums, a gamepad, a mouse or a keyboard. Two stores: [Rhythmverse](https://rhythmverse.co) and [Chorus Encore](https://www.enchor.us).
 
-**Status: 1.2.0 (2026-12-20). Needs nightly YARG** (tested on b4509). The repository is private for now.
+**Status: 1.2.1 (2026-12-20). Needs nightly YARG** (tested on b4509). The repository is private for now.
 
 ## What it does
 
@@ -41,10 +41,10 @@ Get the release zip (`YargSongBrowser-<version>.zip`) and unzip it. **Close YARG
    ```
 
    It needs `unzip`, and `curl` or `wget` (all usually installed already). It finds your YARG installs from the YARC Launcher, installs BepInEx 5.4.23.6 if it's missing, copies the plugin, and asks about the automatic reinstall (say yes). To install into a YARG folder that isn't from the launcher: `bash install.sh "/path/to/YARG folder"`.
-2. **Start YARG from the new "YARG (Song Browser) Nightly b####" app shortcut** in your applications menu, not the launcher's Play button (see below why).
+2. **Start YARG from the new "YARG (with plugins) Nightly b####" app shortcut** in your applications menu, not the launcher's Play button (see below why).
 3. Choose **Song Browser** in the main menu.
 
-**Bazzite or SteamOS Game Mode:** in Desktop Mode, add the "YARG (Song Browser)" shortcut to Steam as a non-Steam game (Steam → Games → Add a Non-Steam Game), then start it from Game Mode.
+**Bazzite or SteamOS Game Mode:** in Desktop Mode, add the "YARG (with plugins)" shortcut to Steam as a non-Steam game (Steam → Games → Add a Non-Steam Game), then start it from Game Mode.
 
 #### Why not the launcher's Play button on Linux?
 
@@ -70,10 +70,14 @@ The installer keeps a copy of each install's `BepInEx/plugins` and `BepInEx/conf
 
 | | How it notices an update | When the copy is refreshed |
 |---|---|---|
-| Windows | A hidden watcher, started at logon by a per-user scheduled task ("YARG Song Browser auto-reinstall", no admin rights needed), sees the launcher change the install and reinstalls once it has finished. It also checks every 30 minutes. | At each check while everything is installed |
+| Windows | A hidden watcher, started at logon by a per-user scheduled task ("YARG plugins auto-reinstall", no admin rights needed), sees the launcher change the install and reinstalls once it has finished. It also checks every 30 minutes. | At each check while everything is installed |
 | Linux | A systemd user service starts when the launcher changes an install, and every 30 minutes and at login; the app shortcut also checks every time you start YARG. | When you quit YARG from the shortcut, and at each check |
 
-Without the automatic reinstall, just run the installer again after an update. The installer's own files (its copy of itself and the plugin, the BepInEx download, the saved copies and the log) are in `%LOCALAPPDATA%\YargSongBrowser` (Windows) or `~/.local/share/YargSongBrowser` (Linux).
+Without the automatic reinstall, just run the installer again after an update. The installer's own files (its copy of itself and of every plugin it installed, the BepInEx download, the saved copies and the log) are in `%LOCALAPPDATA%\YargPlugins` (Windows) or `~/.local/share/YargPlugins` (Linux).
+
+### With the on-screen keyboard
+
+[YARG On-Screen Keyboard](https://github.com/Crono141/yarg-onscreen-keyboard) ships the same installer. Installing both shares one kept copy, one automatic reinstall and one app shortcut, which bring both plugins back after an update; whichever zip you run last updates the shared installer if it's newer. Installs set up by an earlier Song Browser installer (1.0 to 1.2, in `YargSongBrowser`) are moved over the first time the new installer runs, automatic reinstall included.
 
 ### Update the plugin
 
@@ -84,7 +88,7 @@ Run the new release's installer the same way. Your settings stay. It replaces it
 - Windows: `powershell -ExecutionPolicy Bypass -File install.ps1 -Uninstall`
 - Linux: `bash install.sh --uninstall`
 
-This removes the Song Browser, its saved copy and shortcut, and turns the automatic reinstall off when no install is left. BepInEx, other plugins and your downloaded songs stay. To turn off only the automatic reinstall: `-RemoveAutoReinstall` (Windows) or `--remove-auto-reinstall` (Linux).
+Run from the unzipped release, this removes the Song Browser from the YARG installs you pick and from the saved copies, and stops the automatic reinstall from bringing it back. Once the installer keeps no plugin at all (the keyboard removed too), it turns the automatic reinstall off and removes the app shortcuts. BepInEx, other plugins and your downloaded songs stay. To turn off only the automatic reinstall: `-RemoveAutoReinstall` (Windows) or `--remove-auto-reinstall` (Linux).
 
 Manual install without the installers, and building from source: [docs/INSTALL.md](docs/INSTALL.md).
 

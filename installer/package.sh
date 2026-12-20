@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 # Builds dist/YargSongBrowser-<version>.zip: the Windows installer (double-click the .bat), the Linux installer
-# (install.sh), the plugin's DLLs in plugin/, the license and notices, all in one YargSongBrowser-<version> folder.
+# (install.sh), the plugin in plugins/YargSongBrowser/ (its DLLs, name.txt and usage.txt, read by the installers), the
+# license and notices, all in one YargSongBrowser-<version> folder. The installers are the same in the on-screen
+# keyboard's repo.
 # Build first: dotnet build src -c Release      (or pass the build output folder: installer/package.sh <folder>)
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -19,8 +21,11 @@ name="YargSongBrowser-$version"
 stage="$(mktemp -d)"
 trap 'rm -rf "$stage"' EXIT
 dir="$stage/$name"
-mkdir -p "$dir/plugin"
-for dll in "${dlls[@]}"; do cp "$build/$dll" "$dir/plugin/"; done
+plugin="$dir/plugins/YargSongBrowser"
+mkdir -p "$plugin"
+for dll in "${dlls[@]}"; do cp "$build/$dll" "$plugin/"; done
+echo "YARG Song Browser" > "$plugin/name.txt"
+echo "choose Song Browser in the main menu." > "$plugin/usage.txt"
 cp installer/install.sh installer/install.ps1 "installer/Install YARG Song Browser.bat" "$dir/"
 cp LICENSE "$dir/LICENSE.txt"
 cp THIRD_PARTY_NOTICES.md "$dir/THIRD_PARTY_NOTICES.txt"
@@ -43,7 +48,7 @@ LINUX (native YARG; also YARG.exe under Wine/Proton)
   1. Close YARG.
   2. Open a terminal in this folder and run:   bash install.sh
      It needs unzip, and curl or wget.
-  3. Start YARG from the new "YARG (Song Browser) Nightly b####" app shortcut, not the launcher's
+  3. Start YARG from the new "YARG (with plugins) Nightly b####" app shortcut, not the launcher's
      Play button: on Linux BepInEx only loads when YARG starts through run_bepinex.sh, and the
      launcher doesn't do that. The shortcut also puts everything back if a YARG update removed it.
      Bazzite / SteamOS Game Mode: add that shortcut to Steam as a non-Steam game.
@@ -54,11 +59,13 @@ AFTER A YARG UPDATE
   With the auto-reinstall on, it puts BepInEx, the Song Browser and that copy back by itself
   (Windows: a hidden watcher started at logon; Linux: a systemd user service). Otherwise, run the
   installer again. Your downloaded songs are outside the YARG folder and are never touched.
+  The YARG On-Screen Keyboard comes with the same installer; installing both shares one
+  auto-reinstall and one app shortcut.
 
 REMOVE
   Windows: powershell -ExecutionPolicy Bypass -File install.ps1 -Uninstall
   Linux:   bash install.sh --uninstall
-  (BepInEx, other plugins and your downloaded songs stay.)
+  (Removes the Song Browser only: BepInEx, other plugins and your downloaded songs stay.)
   Just the auto-reinstall: -RemoveAutoReinstall (Windows) or --remove-auto-reinstall (Linux).
 
 Log file: <YARG folder>/BepInEx/LogOutput.log
