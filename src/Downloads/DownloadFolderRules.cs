@@ -69,6 +69,15 @@ namespace YargSongBrowser.Downloads
 
         public static bool IsSameOrInside(string path, string root) => IsSameOrInside(path, root, IsWindows);
 
+        /// <summary>Whether two paths name the same folder, ignoring a trailing separator (and case on Windows).</summary>
+        public static bool SamePath(string a, string b, bool ignoreCase)
+        {
+            if (string.IsNullOrEmpty(a) || string.IsNullOrEmpty(b)) return false;
+            return string.Equals(TrimEnd(a), TrimEnd(b), ignoreCase ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal);
+        }
+
+        public static bool SamePath(string a, string b) => SamePath(a, b, IsWindows);
+
         /// <summary>
         /// Creates the folder if needed and checks a file can be written in it. Returns null if it can be used,
         /// otherwise a short reason for the player. Blocking: call it off Unity's main thread.

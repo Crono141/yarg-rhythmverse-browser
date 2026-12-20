@@ -94,5 +94,16 @@ namespace YargSongBrowser.Tests
                 Directory.Delete(root, true);
             }
         }
+
+        [Fact]
+        public void SamePathIgnoresTrailingSeparatorAndEmptyValues()
+        {
+            Assert.True(DownloadFolderRules.SamePath("/home/p/YARG Songs/Downloads/", "/home/p/YARG Songs/Downloads", ignoreCase: false));
+            Assert.False(DownloadFolderRules.SamePath("/home/p/YARG Songs/downloads", "/home/p/YARG Songs/Downloads", ignoreCase: false));
+            Assert.True(DownloadFolderRules.SamePath(@"C:\Users\P\Songs", @"c:\users\p\songs\", ignoreCase: true));
+            Assert.False(DownloadFolderRules.SamePath("/home/p/Songs/Downloads", "/home/p/Songs", ignoreCase: false));
+            Assert.False(DownloadFolderRules.SamePath("", "/home/p/Songs", ignoreCase: false));
+            Assert.False(DownloadFolderRules.SamePath(null, null, ignoreCase: false));
+        }
     }
 }

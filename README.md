@@ -2,7 +2,7 @@
 
 A BepInEx 5 plugin for [YARG](https://github.com/YARC-Official/YARG) that adds a **Song Browser** to YARG's main menu: browse, search, preview and download songs from song sites without leaving the game, then play them straight away. It works with a guitar, drums, a gamepad, a mouse or a keyboard. Two stores: [Rhythmverse](https://rhythmverse.co) and [Chorus Encore](https://www.enchor.us).
 
-**Status: 1.2.1 (2026-12-20). Needs nightly YARG** (tested on b4509).
+**Status: 1.2.2 (2026-12-20). Needs nightly YARG** (tested on b4509).
 
 ## What it does
 
@@ -74,10 +74,10 @@ On Windows none of this is needed: BepInEx loads through a `winhttp.dll` next to
 
 ### Where downloaded songs go
 
-**Nothing to set up first.** Songs download to `~/YARG Songs/Downloads` (Linux) or `Documents\YARG Songs\Downloads` (Windows); the folder is made with the first download. Each song shows up in YARG's music library straight away, and again every time YARG starts with the plugin, whether or not that folder is one of YARG's own song folders.
+**Nothing to set up first.** Songs download to `~/YARG Songs/Downloads` (Linux) or `Documents\YARG Songs\Downloads` (Windows); the folder is made with the first download. Each song shows up in YARG's music library straight away. The plugin also adds the folder to YARG's song folders (YARG's Settings → Songs) by itself, after the first download, so the songs stay in your library even when YARG starts without the plugin.
 
-- **Another folder:** Orange (More Options) → **Download Folder** → pick or type a folder. The plugin also adds it to YARG's song folders (YARG's Settings → Songs). Songs already downloaded stay where they are.
-- **Keeping the default:** More Options also offers **Add Download Folder to YARG's Song Folders**. Worth doing if you ever start YARG without the plugin (on Linux, the launcher's Play button starts it without BepInEx): YARG then only finds the songs in its own song folders, after a rescan.
+- **Another folder:** Orange (More Options) → **Download Folder** → pick or type a folder. It's added to YARG's song folders too. Songs already downloaded stay where they are.
+- **Taking it out:** if you remove the download folder from YARG's song folders yourself, the plugin leaves it out (it adds each folder once). More Options → **Add Download Folder to YARG's Song Folders** puts it back.
 - **Open Download Folder** (More Options) shows it in your file manager.
 
 ### After a YARG update

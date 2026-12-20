@@ -161,7 +161,7 @@ Fallback when injection fails: `SongContainer.RunRefresh(false, new LoadingConte
 | `PathHelper.SetlistPath` | `<launcher download location>/Setlists` (official setlists, from the `-download-location` argument), always scanned | same |
 | YargNetplay received songs | `Application.persistentDataPath/NetplaySongs` (shared by stable and nightly) | `ReceivedSongs.Initialize` |
 
-Default download folder: `~/YARG Songs/Downloads` (set from the Song Browser page), added to YARG's song folders so downloads are permanent library songs. Details in `docs/LIBRARY.md`.
+Default download folder: `~/YARG Songs/Downloads` (set from the Song Browser page), added to YARG's song folders by the plugin after the first download so downloads are permanent library songs. Details in `docs/LIBRARY.md`.
 
 ## Toasts and dialogs
 

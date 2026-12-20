@@ -37,6 +37,37 @@ namespace YargSongBrowser.Game
             SettingsManager.SaveSettings();
         }
 
+        /// <summary>
+        /// Adds the download folder to YARG's song folders once it exists (after the first download), so downloads are
+        /// library songs even when YARG starts without the plugin. Done once per folder: the folder added is remembered
+        /// in <c>[Downloads] AddedToSongFolders</c>, so a player who takes it out of YARG's song folders isn't
+        /// overruled. Main thread only; fails soft. True if it added the folder now.
+        /// </summary>
+        public static bool AddAutomatically()
+        {
+            try
+            {
+                string path = Current;
+                if (Plugin.AddedSetting == null || !System.IO.Directory.Exists(path)) return false;
+                if (DownloadFolderRules.SamePath(Plugin.AddedSetting.Value, path)) return false;
+                if (Forbidden(path) != null) return false;
+                if (InYargSongFolders(path))
+                {
+                    Plugin.AddedSetting.Value = path;
+                    return false;
+                }
+                AddToYargSongFolders(path);
+                Plugin.AddedSetting.Value = path;
+                Plugin.Log.LogInfo($"Added the download folder {path} to YARG's song folders.");
+                return true;
+            }
+            catch (Exception e)
+            {
+                Plugin.Log.LogWarning($"Could not add the download folder to YARG's song folders: {e.Message}");
+                return false;
+            }
+        }
+
         /// <summary>Null if the folder may be used, otherwise why not, for the player.</summary>
         public static string Forbidden(string path)
         {
@@ -86,10 +117,12 @@ namespace YargSongBrowser.Game
             bool added = false;
             try
             {
-                if (!InYargSongFolders(path))
+                if (InYargSongFolders(path)) Plugin.AddedSetting.Value = path;
+                else
                 {
                     AddToYargSongFolders(path);
                     added = true;
+                    Plugin.AddedSetting.Value = path;
                     Plugin.Log.LogInfo($"Added {path} to YARG's song folders.");
                 }
             }

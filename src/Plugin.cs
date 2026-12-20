@@ -47,6 +47,7 @@ namespace YargSongBrowser
 
         /// <summary>Where downloaded songs go. Set on the Song Browser page; empty means the default.</summary>
         internal static ConfigEntry<string> FolderSetting { get; private set; }
+        internal static ConfigEntry<string> AddedSetting { get; private set; }
 
         /// <summary>Writes YARG's menu hierarchy to BepInEx/song-browser-menu-dump.txt when the main menu loads.</summary>
         internal static ConfigEntry<bool> DumpMenus { get; private set; }
@@ -77,7 +78,10 @@ namespace YargSongBrowser
             Logger.LogInfo($"{MyPluginInfo.PLUGIN_NAME} {MyPluginInfo.PLUGIN_VERSION} loaded.");
 
             FolderSetting = Config.Bind("Downloads", "Folder", DownloadFolderRules.DefaultFolder(),
-                "Where downloaded songs go. Change it on the Song Browser page, which also adds it to YARG's song folders.");
+                "Where downloaded songs go. Change it on the Song Browser page. The plugin adds it to YARG's song folders by itself.");
+            AddedSetting = Config.Bind("Downloads", "AddedToSongFolders", "",
+                "The download folder the plugin last added to YARG's song folders (set by the plugin). It adds each folder " +
+                "once, so if you take it out of YARG's song folders it stays out. Empty this to have it added again.");
             VideoBackgrounds = Config.Bind("Downloads", "VideoBackgrounds", true,
                 "Download a chart's video background with it, where the store has a copy with and without (Chorus Encore). " +
                 "Off takes the much smaller copy without the video.");
@@ -166,6 +170,7 @@ namespace YargSongBrowser
         {
             try
             {
+                if (DownloadFolder.AddAutomatically()) Notify.Info("Added the download folder to YARG's song folders.");
                 if (!DownloadLibrary.Active)
                 {
                     Notify.Success($"Downloaded {name}. Refresh the music library to play it.");
@@ -204,6 +209,7 @@ namespace YargSongBrowser
                 if (!IsStartupScanDone()) return;
                 _libraryReady = true;
                 LogLibrary();
+                DownloadFolder.AddAutomatically();
                 // Songs downloaded since YARG's last full rescan aren't in its cache: scan them in now.
                 _ = DownloadLibrary.RescanAsync(DownloadFolder.Current);
                 return;
