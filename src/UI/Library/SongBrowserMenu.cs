@@ -72,8 +72,6 @@ namespace YargSongBrowser.UI.Library
 
         private static BrowserServices Services => BrowserServices.Instance;
         private static StoreResults Results => Services.Results;
-        /// <summary>The list whose sort and paging the header describes: the browsed store's, or the first store's in a search.</summary>
-        private static BrowseResults Lead => Results.Active.Count > 0 ? Results.Active[0] : null;
 
         // ------------------------------------------------------------ creation
 
@@ -329,25 +327,20 @@ namespace YargSongBrowser.UI.Library
         {
             var list = new List<ViewType>();
             if (!_ready) return list;
-            // A search lists each store in its own section, each with its own "More songs..." row (Crono141, 2026-12-20).
-            bool stores = Results.Active.Count > 1;
-            foreach (var results in Results.Active)
+            // A search lists every store's songs together; the store's icon is at the right of each row (Crono141, 2026-12-20).
+            var sort = Results.Query?.Sort ?? Plugin.BrowseSort.Value;
+            string section = null;
+            foreach (var song in Results.Visible)
             {
-                if (stores) list.Add(new SectionRowType(StoreHeader(results), store: true));
-                var sort = results.Query?.Sort ?? Plugin.BrowseSort.Value;
-                string section = null;
-                foreach (var song in results.Visible)
+                string next = Sections.For(song, sort);
+                if (next != null && !Sections.Same(next, section))
                 {
-                    string next = Sections.For(song, sort);
-                    if (next != null && !Sections.Same(next, section))
-                    {
-                        list.Add(new SectionRowType(next));
-                        section = next;
-                    }
-                    list.Add(new SongRowType(this, song));
+                    list.Add(new SectionRowType(next));
+                    section = next;
                 }
-                list.Add(new MoreRowType(this, results));
+                list.Add(new SongRowType(this, song));
             }
+            list.Add(new MoreRowType(this));
             return list;
         }
 
@@ -391,21 +384,14 @@ namespace YargSongBrowser.UI.Library
         {
             base.OnSelectedIndexChanged();
             UpdateSidebar();
-            // Coming near the end of a store's section asks that store for its next page (one at a time, never more).
-            if (ViewList == null) return;
-            for (int i = Math.Max(0, SelectedIndex); i < ViewList.Count && i <= SelectedIndex + LoadAheadRows; i++)
-            {
-                if (ViewList[i] is MoreRowType more && more.Results.HasMore && !more.Results.Loading)
-                {
-                    _ = more.Results.LoadMoreAsync();
-                    break;
-                }
-            }
+            // Coming near the end of what's loaded asks each store with more for its next page (one request each, never more).
+            if (ViewList != null && SelectedIndex >= ViewList.Count - LoadAheadRows && Results.HasMore && !Results.Loading)
+                _ = Results.LoadMoreAsync();
         }
 
         private void UpdateHeader()
         {
-            var query = Lead?.Query;
+            var query = Results.Query;
             var sort = query?.Sort ?? Plugin.BrowseSort.Value;
             string sortName = BrowseOptions.Sorts[BrowseOptions.SortIndex(sort)].Label.ToUpperInvariant();
             if (query != null && query.IsDescending != SongSorts.DefaultDescending(sort))
@@ -522,28 +508,14 @@ namespace YargSongBrowser.UI.Library
             return $"{con}<color={color}><size=80%>{text}</size></color>";
         }
 
-        public string MoreRowText(BrowseResults results)
+        public string MoreRowText()
         {
-            string store = Results.Active.Count > 1 ? " on " + results.Source?.Name : "";
-            if (results.Loading) return "Loading...";
-            if (results.Error != null) return SongRow.Escape(results.Error) + "  (Confirm to try again)";
-            if (results.HasMore) return "More songs" + store + "...";
-            if (results.Visible.Count == 0)
-                return results.HiddenCount > 0 ? "Only Rock Band CONs found; they're hidden (More Options)." : "No songs found" + store + ".";
-            return "End of results" + store;
-        }
-
-        /// <summary>A store's section header in a search: "RHYTHMVERSE · 253 SONGS".</summary>
-        private static string StoreHeader(BrowseResults results)
-        {
-            string name = results.Source?.Name ?? "";
-            if (!results.Started || (results.Loading && results.Visible.Count == 0)) return name;
-            long total = results.TotalFiltered;
-            string header = $"{name}  ·  {total:N0} {(total == 1 ? "song" : "songs")}";
-            // Encore has no downloads or thanks to sort by: its songs then keep its own order, best match first.
-            var sort = results.Query?.Sort ?? SongSort.Newest;
-            if (results.Visible.Count > 0 && results.Visible.All(s => SongOrder.Missing(s, sort))) header += "  ·  best match first";
-            return header;
+            if (Results.Loading) return "Loading...";
+            if (Results.Error != null) return SongRow.Escape(Results.Error) + "  (Confirm to try again)";
+            if (Results.HasMore) return "More songs...";
+            if (Results.Visible.Count == 0)
+                return Results.HiddenCount > 0 ? "Only Rock Band CONs found; they're hidden (More Options)." : "No songs found.";
+            return "End of results";
         }
 
         public void OnRowClicked(SongRowType row)
@@ -552,10 +524,10 @@ namespace YargSongBrowser.UI.Library
             else SetIndexTo(v => v == row);
         }
 
-        public void OnMoreClicked(BrowseResults results)
+        public void OnMoreClicked()
         {
-            if (results.Error != null) _ = results.RetryAsync();
-            else if (results.HasMore) _ = results.LoadMoreAsync();
+            if (Results.Error != null) _ = Results.RetryAsync();
+            else if (Results.HasMore) _ = Results.LoadMoreAsync();
         }
 
         private void ConfirmSelected() => CurrentSelection?.PrimaryButtonClick();

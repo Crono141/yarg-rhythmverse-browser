@@ -41,7 +41,7 @@ The fields the browser reads (`EncoreParser`):
 | `modifiedTime` | ISO time; stored as `yyyy-MM-dd HH:mm:ss` like Rhythmverse's dates |
 | `chartHash` | Encore's hash of the chart |
 
-There are no download counts, thanks, sizes or song pages, so Most Downloaded and Most Thanked leave Encore's songs in its own order ("best match first"), and the sidebar has no "Open Song Page" for them.
+There are no download counts, thanks, sizes, ratings or song pages, so Encore rows show "-" for thanks and downloads, and the sidebar has no "Open Song Page" for them. In a search sorted by Most Downloaded or Most Thanked, Encore's songs can't be placed among Rhythmverse's, so they're dealt in between, one after each Rhythmverse song, in Encore's own best-match order (`StoreResults.Merge`).
 
 ## Downloads
 

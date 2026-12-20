@@ -78,6 +78,10 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
+## Store icons
+
+`src/Resources/StoreIcons/rhythmverse.png` is the infinity mark cut from Rhythmverse's logo (rhythmverse.co, `assets/media/logos/rhythmverse_logo_white_h.png`), and `encore.png` is Chorus Encore's site icon (enchor.us, `favicon.webp`), both scaled to 64x64. They belong to their sites and are used only to show which site a song comes from. This plugin isn't affiliated with or endorsed by either site.
+
 ## Shipped with the plugin
 
 These libraries' DLLs are distributed next to `YargSongBrowser.dll` (Phase 2: unpacking downloads).

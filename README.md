@@ -2,11 +2,11 @@
 
 A BepInEx 5 plugin for [YARG](https://github.com/YARC-Official/YARG) that adds a **Song Browser** to YARG's main menu: browse, search, preview and download songs from song sites without leaving the game, then play them straight away. It works with a guitar, drums, a gamepad, a mouse or a keyboard. Two stores: [Rhythmverse](https://rhythmverse.co) and [Chorus Encore](https://www.enchor.us).
 
-**Status: 1.1.0 (2026-12-20). Needs nightly YARG** (tested on b4509). The repository is private for now.
+**Status: 1.2.0 (2026-12-20). Needs nightly YARG** (tested on b4509). The repository is private for now.
 
 ## What it does
 
-- **Two stores.** Browsing lists one store, picked under More Options (Browse Store: Rhythmverse or Chorus Encore). A search asks both and lists each in its own section ("RHYTHMVERSE · 253 SONGS", then "CHORUS ENCORE · 151 SONGS"), each loading more as you scroll through it. (YARG Charts, the third site in the plan, lists Rhythmverse's own songs, so searching Rhythmverse covers it: docs/ENCORE.md.)
+- **Two stores.** Browsing lists one store, picked under More Options (Browse Store: Rhythmverse or Chorus Encore). A search asks both and lists their songs together in one sorted list; each row ends with the store's icon (Rhythmverse's infinity, Encore's "CE"). Scrolling near the end loads the next page from each store. (YARG Charts, the third site in the plan, lists Rhythmverse's own songs, so searching Rhythmverse covers it: docs/ENCORE.md.)
 - **A page that looks and works like YARG's music library.** The main menu's **Song Browser** entry opens a copy of the music library page: the search bar, the "SORTED BY …" header, the song list with section headers, and the sidebar with album art, source, charter, album, genre, year, length, content rating and the instrument difficulty rings, all filled in before you download.
 - **Sort** (Blue) by Song, Artist, Charter, Duration, Year, Date Added or Most Downloaded (and Most Thanked while searching), either way round. Browsing Chorus Encore lists its newest charts only (it has no other order); search to sort its songs. Clicking the sort header or the parts label with a mouse opens the same menus; the arrows reverse the order.
 - **Filter by parts** (hold Blue): Full Band (guitar, bass, drums, vocals) by default; tick any mix of parts. Yellow toggles keys.
@@ -96,7 +96,7 @@ The log is `BepInEx/LogOutput.log` in the YARG folder (rewritten at every start)
 
 | YARG | Hook audit (offline) | In game |
 |---|---|---|
-| b4509 (nightly) | 118/118 | Crono141, through 0.6.2; 0.7.x to 1.1.0 (no-rescan downloads, installers, Chorus Encore) not yet |
+| b4509 (nightly) | 118/118 | Crono141, through 0.6.2; 0.7.x to 1.2.0 (no-rescan downloads, Chorus Encore, the combined search) not yet; Linux installer and both stores browsing: yes |
 | v0.15.0 (stable) | builds; the Song Browser page is nightly-only | no |
 
 ## Build

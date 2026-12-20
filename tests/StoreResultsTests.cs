@@ -98,5 +98,43 @@ namespace YargSongBrowser.Tests
             Assert.Null(BrowseOptions.Query("", SongSort.Newest, "", 25, reverse: true, store: encore).Descending);
             Assert.True(BrowseOptions.Query("x", SongSort.Newest, "", 25, reverse: true, store: encore).Descending == false);
         }
+
+        private static SongFile S(string store, string id, string artist, long? downloads = null) =>
+            new SongFile { Source = store, FileId = id, Title = id, Artist = artist, Downloads = downloads };
+
+        [Fact]
+        public void A_search_shows_every_store_in_one_sorted_list()
+        {
+            var rv = new[] { S("rv", "1", "Abba"), S("rv", "2", "Metallica"), S("rv", "3", "Toto") };
+            var ce = new[] { S("ce", "a", "Blondie"), S("ce", "b", "Megadeth"), S("ce", "c", "Zappa") };
+            var merged = StoreResults.Merge(new[] { rv, ce }, SongSort.Artist, descending: false);
+            Assert.Equal(new[] { "1", "a", "b", "2", "3", "c" }, merged.Select(s => s.FileId));
+        }
+
+        [Fact]
+        public void A_store_without_the_counts_is_dealt_in_between_in_its_own_order()
+        {
+            // Sorting by downloads: Chorus Encore keeps none, so its songs (in its best-match order) come one after each
+            // counted song instead of all landing at the end.
+            var rv = new[] { S("rv", "1", "A", 900), S("rv", "2", "B", 500), S("rv", "3", "C", 20) };
+            var ce = new[] { S("ce", "a", "X"), S("ce", "b", "Y"), S("ce", "c", "Z"), S("ce", "d", "W") };
+            var merged = StoreResults.Merge(new[] { rv, ce }, SongSort.MostDownloaded, descending: true);
+            Assert.Equal(new[] { "1", "a", "2", "b", "3", "c", "d" }, merged.Select(s => s.FileId));
+        }
+
+        [Fact]
+        public async Task More_asks_every_store_with_more_for_its_next_page()
+        {
+            var rv = new Store("rv");
+            var encore = new Store("encore");
+            var results = new StoreResults();
+            await results.Start("maiden", rv, new ISongSource[] { rv, encore }, s => Query("maiden", s));
+            Assert.Equal(4, results.Visible.Count);
+            Assert.True(results.HasMore);
+            await results.LoadMoreAsync();
+            Assert.Equal(2, rv.Requests.Count);
+            Assert.Equal(2, encore.Requests.Count);
+            Assert.Equal(8, results.Visible.Count);
+        }
     }
 }

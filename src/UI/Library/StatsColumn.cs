@@ -14,7 +14,8 @@ namespace YargSongBrowser.UI.Library
 {
     /// <summary>
     /// A column at the right of each song row with the chart's thanks (YARG's own favorite heart) and downloads (a
-    /// small arrow drawn here), so charts of the same song can be compared at a glance (Crono141, 2026-12-20).
+    /// small arrow drawn here), so charts of the same song can be compared at a glance, then the icon of the store the
+    /// song is from (its website's own icon), as a search lists every store together (Crono141, 2026-12-20).
     ///
     /// YARG's list keeps a small pool of <c>SongView</c> rows and reuses them as it scrolls, so the column is added to
     /// each pooled row once, and <see cref="Sync"/> (every frame) refreshes a row's column when the row starts showing
@@ -22,21 +23,23 @@ namespace YargSongBrowser.UI.Library
     /// </summary>
     internal sealed class StatsColumn
     {
-        private const float Width = 230f;
+        private const float Width = 280f;
         private const float IconSize = 26f;
+        private const float StoreIconSize = 34f;
 
         private static readonly AccessTools.FieldRef<ViewObject<ViewType>, ViewType> ShownType =
             AccessTools.FieldRefAccess<ViewObject<ViewType>, ViewType>("ViewType");
 
         private readonly Sprite _heart;
         private readonly Sprite _arrow;
+        private static readonly Dictionary<string, Sprite> StoreIcons = new Dictionary<string, Sprite>(StringComparer.Ordinal);
         private readonly Dictionary<SongView, Cells> _cells = new Dictionary<SongView, Cells>();
 
         private sealed class Cells
         {
             public GameObject Root;
             public TextMeshProUGUI Thanks, Downloads;
-            public Image ThanksIcon, DownloadsIcon;
+            public Image ThanksIcon, DownloadsIcon, Store;
             public ViewType Shown;
             public bool ShownSelected;
         }
@@ -80,6 +83,43 @@ namespace YargSongBrowser.UI.Library
             cells.Downloads.text = Count(row.Song.Downloads);
             cells.Thanks.color = cells.Downloads.color = color;
             cells.ThanksIcon.color = cells.DownloadsIcon.color = color;
+            var store = StoreIcon(row.Song.Source);
+            cells.Store.sprite = store;
+            cells.Store.enabled = store != null;
+        }
+
+        /// <summary>A store's icon from the plugin's own resources (StoreIcons/&lt;source id&gt;.png); null if it has none.</summary>
+        private static Sprite StoreIcon(string source)
+        {
+            if (string.IsNullOrEmpty(source)) return null;
+            if (StoreIcons.TryGetValue(source, out var cached)) return cached;
+            Sprite sprite = null;
+            try
+            {
+                using (var stream = typeof(StatsColumn).Assembly.GetManifestResourceStream($"YargSongBrowser.StoreIcons.{source}.png"))
+                {
+                    if (stream != null)
+                    {
+                        var bytes = new byte[stream.Length];
+                        int read = 0;
+                        while (read < bytes.Length)
+                        {
+                            int n = stream.Read(bytes, read, bytes.Length - read);
+                            if (n <= 0) break;
+                            read += n;
+                        }
+                        var texture = new Texture2D(2, 2, TextureFormat.RGBA32, false) { filterMode = FilterMode.Bilinear, wrapMode = TextureWrapMode.Clamp };
+                        if (ImageConversion.LoadImage(texture, bytes))
+                            sprite = Sprite.Create(texture, new Rect(0, 0, texture.width, texture.height), new Vector2(0.5f, 0.5f), 100f);
+                    }
+                }
+            }
+            catch (Exception e)
+            {
+                Plugin.Log.LogWarning($"Store icon for {source} not loaded: {e.Message}");
+            }
+            StoreIcons[source] = sprite;
+            return sprite;
         }
 
         /// <summary>1234 as "1,234"; 12345 as "12.3K"; unknown as "-".</summary>
@@ -116,6 +156,8 @@ namespace YargSongBrowser.UI.Library
                 cells.Thanks = Number(root.transform, font);
                 cells.DownloadsIcon = Icon(root.transform, _arrow);
                 cells.Downloads = Number(root.transform, font);
+                cells.Store = Icon(root.transform, null, StoreIconSize); // in its own colors, not tinted
+                cells.Store.gameObject.SetActive(true);
                 root.SetActive(false);
                 return cells;
             }
@@ -126,7 +168,7 @@ namespace YargSongBrowser.UI.Library
             }
         }
 
-        private static Image Icon(Transform parent, Sprite sprite)
+        private static Image Icon(Transform parent, Sprite sprite, float size = IconSize)
         {
             var go = new GameObject("Icon", typeof(RectTransform));
             go.transform.SetParent(parent, false);
@@ -135,8 +177,8 @@ namespace YargSongBrowser.UI.Library
             image.preserveAspect = true;
             image.raycastTarget = false;
             var element = go.AddComponent<LayoutElement>();
-            element.minWidth = element.preferredWidth = IconSize;
-            element.minHeight = element.preferredHeight = IconSize;
+            element.minWidth = element.preferredWidth = size;
+            element.minHeight = element.preferredHeight = size;
             go.SetActive(sprite != null);
             return image;
         }

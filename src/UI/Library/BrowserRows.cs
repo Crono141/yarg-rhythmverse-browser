@@ -43,52 +43,38 @@ namespace YargSongBrowser.UI.Library
         public override void PrimaryButtonClick() => _menu.OnRowClicked(this);
     }
 
-    /// <summary>
-    /// A section header (A, B, C..., a year, a length band) in the library's category style, or, in a search, a store's
-    /// header above its songs ("RHYTHMVERSE · 253 SONGS"), bigger and in capitals. Not selectable.
-    /// </summary>
+    /// <summary>A section header (A, B, C..., a year, a length band) in the library's category style. Not selectable.</summary>
     internal sealed class SectionRowType : ViewType
     {
         public readonly string Text;
-        public readonly bool Store;
 
-        public SectionRowType(string text, bool store = false)
-        {
-            Text = text;
-            Store = store;
-        }
+        public SectionRowType(string text) { Text = text; }
 
         public override BackgroundType Background => BackgroundType.Category;
         public override bool IsSelectable => false;
         public override bool UseWiderPrimaryText => true;
-        public override string StableId => (Store ? "BrowseStore:" : "BrowseSection:") + Text;
+        public override string StableId => "BrowseSection:" + Text;
 
-        public override string GetPrimaryText(bool selected) => Store
-            ? TextColorer.StyleString(SongRow.Escape(Text.ToUpperInvariant()), MenuData.Colors.HeaderSecondary, 700)
-            : TextColorer.StyleString(SongRow.Escape(Text), MenuData.Colors.HeaderPrimary, 550);
+        public override string GetPrimaryText(bool selected) =>
+            TextColorer.StyleString(SongRow.Escape(Text), MenuData.Colors.HeaderPrimary, 550);
     }
 
     /// <summary>
-    /// The last row of a store's list: "More songs..." (selecting it loads that store's next page), "Loading...", an
+    /// The last row: "More songs..." (selecting it loads the next page from each store with more), "Loading...", an
     /// error to retry, or the end.
     /// </summary>
     internal sealed class MoreRowType : ViewType
     {
         private readonly SongBrowserMenu _menu;
-        public readonly BrowseResults Results;
 
-        public MoreRowType(SongBrowserMenu menu, BrowseResults results)
-        {
-            _menu = menu;
-            Results = results;
-        }
+        public MoreRowType(SongBrowserMenu menu) { _menu = menu; }
 
         public override BackgroundType Background => BackgroundType.Button;
-        public override string StableId => "BrowseMore:" + Results.Source?.Id;
+        public override string StableId => "BrowseMore";
 
-        public override string GetPrimaryText(bool selected) => FormatAs(_menu.MoreRowText(Results), TextType.Bright, selected);
+        public override string GetPrimaryText(bool selected) => FormatAs(_menu.MoreRowText(), TextType.Bright, selected);
 
-        public override void PrimaryButtonClick() => _menu.OnMoreClicked(Results);
+        public override void PrimaryButtonClick() => _menu.OnMoreClicked();
     }
 
     internal static class Icons

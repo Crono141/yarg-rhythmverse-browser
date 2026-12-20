@@ -13,7 +13,7 @@
     <RootNamespace>YargSongBrowser</RootNamespace>
     <LangVersion>10.0</LangVersion>
     <Nullable>disable</Nullable>
-    <Version>1.1.0</Version>
+    <Version>1.2.0</Version>
 
     <PluginGuid>dev.yargsongbrowser</PluginGuid>
     <PluginName>YARG Song Browser</PluginName>
@@ -93,4 +93,8 @@
     <Message Importance="high" Text="Deployed $(TargetFileName) to $(YargInstallDir)/BepInEx/plugins/YargSongBrowser" />
   </Target>
 
+  <!-- The stores' own site icons, shown at the right of each song row (docs/UI.md). -->
+  <ItemGroup>
+    <EmbeddedResource Include="Resources\StoreIcons\*.png" LogicalName="YargSongBrowser.StoreIcons.%(Filename).png" />
+  </ItemGroup>
 </Project>
