@@ -101,6 +101,21 @@ namespace YargSongBrowser.Tests
         }
 
         [Fact]
+        public void OfficialStoreDlcIsMarkedAndCommunityHostsAreNot()
+        {
+            // Real page (title order, page 3): official Harmonix DLC links to the Xbox Marketplace or says "none";
+            // Guitar Hero conversions (source_activision) download from Rhythmverse; customs use Drive, MediaFire...
+            var page = RhythmverseParser.ParseSongPage(System.IO.File.ReadAllText(System.IO.Path.Combine("fixtures", "browse-title-page3.real.json")), 3, 100);
+            var storeOnly = page.Songs.Where(s => s.StoreOnly).ToList();
+            Assert.Equal(6, storeOnly.Count);
+            Assert.All(storeOnly, s => Assert.Equal("source_harmonix", s.Uploader));
+            Assert.Contains(page.Songs, s => s.Uploader == "source_activision" && !s.StoreOnly);
+            Assert.Contains(page.Songs, s => s.ExternalUrl.Contains("drive.google.com") && !s.StoreOnly);
+            Assert.Contains(page.Songs, s => s.ExternalUrl.Contains("mediafire.com") && !s.StoreOnly);
+            Assert.DoesNotContain(page.Songs, s => s.ExternalUrl == "none");
+        }
+
+        [Fact]
         public void HeadersMatchIgnoringCaseAndAccents()
         {
             Assert.True(Sections.Same("Blink-182", "blink-182"));

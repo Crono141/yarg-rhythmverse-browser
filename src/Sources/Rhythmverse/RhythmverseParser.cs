@@ -3,6 +3,7 @@
 // See THIRD_PARTY_NOTICES.md.
 
 using System;
+using System.Linq;
 using System.Globalization;
 using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
@@ -132,7 +133,8 @@ namespace YargSongBrowser.Sources.Rhythmverse
                 DetailUrl = FirstNonEmpty(Absolutize(FirstNonEmpty(Str(f, "file_url_full"), Str(f, "file_url"))), $"{BaseUrl}/songfile/{fileId}"),
                 DownloadPageUrl = FirstNonEmpty(Absolutize(FirstNonEmpty(Str(f, "download_page_url_full"), Str(f, "download_page_url"))), $"{BaseUrl}/download/{fileId}"),
                 DownloadUrl = Absolutize(Str(f, "download_url")),
-                ExternalUrl = Str(f, "external_url").Trim(),
+                ExternalUrl = WebUrl(Str(f, "external_url")),
+                StoreOnly = StoreOnly(Str(f, "external_url"), Str(f, "download_url")),
             };
 
             // Difficulty from the file: only the instruments this chart really has.
@@ -165,6 +167,35 @@ namespace YargSongBrowser.Sources.Rhythmverse
             }
             long? reductions = Coerce(f["has_reductions"]);
             return reductions == 1 ? true : (bool?) null;
+        }
+
+        /// <summary>
+        /// Store hosts official DLC links to. Checked live (2026-12-20, 300 files): official Harmonix DLC points at
+        /// marketplace.xbox.com or says "none"; community charts point at Google Drive, MediaFire, Dropbox and other
+        /// file hosts, which stay.
+        /// </summary>
+        private static readonly string[] StoreHosts =
+            { "xbox.com", "microsoft.com", "playstation.com", "nintendo.com", "steampowered.com", "apple.com" };
+
+        /// <summary>Nothing downloadable: the file's link goes to a store, or there's no link ("none").</summary>
+        internal static bool StoreOnly(string externalUrl, string downloadUrl)
+        {
+            foreach (var url in new[] { externalUrl, downloadUrl })
+            {
+                string u = (url ?? "").Trim();
+                if (u.Equals("none", StringComparison.OrdinalIgnoreCase)) return true;
+                if (Uri.TryCreate(u, UriKind.Absolute, out var uri) &&
+                    StoreHosts.Any(h => uri.Host == h || uri.Host.EndsWith("." + h, StringComparison.OrdinalIgnoreCase)))
+                    return true;
+            }
+            return false;
+        }
+
+        /// <summary>An absolute http(s) address, or empty ("none" and other placeholders aren't links).</summary>
+        private static string WebUrl(string url)
+        {
+            string u = (url ?? "").Trim();
+            return Uri.TryCreate(u, UriKind.Absolute, out var uri) && (uri.Scheme == Uri.UriSchemeHttp || uri.Scheme == Uri.UriSchemeHttps) ? u : "";
         }
 
         // ------------------------------------------------------------ coercion

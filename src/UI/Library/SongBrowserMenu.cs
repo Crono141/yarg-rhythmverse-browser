@@ -394,6 +394,8 @@ namespace YargSongBrowser.UI.Library
                            + TextColorer.StyleString(total == 1 ? "SONG" : "SONGS", MenuData.Colors.HeaderTertiary, 600);
             if (Results.HiddenCount > 0)
                 count += TextColorer.StyleString($"   {Results.HiddenCount} CONS HIDDEN", MenuData.Colors.HeaderTertiary, 500);
+            if (Results.StoreOnlyCount > 0)
+                count += TextColorer.StyleString($"   {Results.StoreOnlyCount} STORE-ONLY HIDDEN", MenuData.Colors.HeaderTertiary, 500);
             if (Results.ExcludedCount > 0)
                 count += TextColorer.StyleString($"   {Results.ExcludedCount} IN LIBRARY HIDDEN", MenuData.Colors.HeaderTertiary, 500);
             if (_songCountText != null && _songCountText.text != count) _songCountText.text = count;

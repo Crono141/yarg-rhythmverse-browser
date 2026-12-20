@@ -77,6 +77,12 @@ namespace YargSongBrowser.Sources
 
         public bool IsExternal => ExternalUrl.Length > 0;
 
+        /// <summary>
+        /// Official DLC that can only be had from a store (Xbox Marketplace...) or not at all: nothing to download. The
+        /// browser hides these (Crono141, 2026-12-20).
+        /// </summary>
+        public bool StoreOnly;
+
         public int? Difficulty(string instrument) =>
             Difficulties.TryGetValue(instrument, out int value) ? value : (int?) null;
 

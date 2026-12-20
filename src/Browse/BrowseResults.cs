@@ -50,6 +50,9 @@ namespace YargSongBrowser.Browse
         /// </summary>
         public Func<SongFile, bool> Exclude { get; set; }
 
+        /// <summary>How many loaded rows are official store-only DLC (always left out).</summary>
+        public int StoreOnlyCount { get; private set; }
+
         /// <summary>How many loaded rows <see cref="Exclude"/> is leaving out.</summary>
         public int ExcludedCount { get; private set; }
 
@@ -181,7 +184,10 @@ namespace YargSongBrowser.Browse
                 all = reached;
             }
 
-            var shown = all.ToList();
+            // Official store-only DLC has nothing to download: always left out, only counted.
+            var available = all.Where(s => !s.StoreOnly).ToList();
+            StoreOnlyCount = all.Count() - available.Count;
+            var shown = available;
             var exclude = Exclude;
             var kept = exclude != null ? shown.Where(s => !exclude(s)).ToList() : shown;
             ExcludedCount = shown.Count - kept.Count;

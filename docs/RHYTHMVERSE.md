@@ -130,3 +130,19 @@ There's no star rating for charts. What each file does carry:
 | `completeness` | 1 to 6, meaning undocumented | no |
 
 Sorting by `thanks` (or `file_thanks`) isn't supported: the list comes back in no clear order. So "most thanked" can only order charts the browser has loaded: the browser offers a Most Thanked sort for searches only (100 results per request; `search/live` accepts 100), and between charts of the same song it lists formats YARG can always play first, then the most thanked, then the most downloaded (`SongOrder.BetterChartFirst`).
+
+## External and store-only files (checked 2026-12-20)
+
+In a sample of 300 files (pages of the most-downloaded, newest and title sorts), 142 had an `external_url`:
+
+| Host | Files | What |
+|---|---|---|
+| drive.google.com | 129 | community charts (files and folders) |
+| www.mediafire.com | 5 | community charts |
+| www.dropbox.com | 1 | community chart (`?dl=0` page) |
+| www.filehosting.org | 1 | community chart |
+| marketplace.xbox.com | 4 | official Harmonix DLC (uploader `source_harmonix`) |
+| `none` | 2 | official Harmonix DLC, no link at all |
+
+`source_activision` files are Guitar Hero songs converted to Rock Band (`/download_file/ghtorb3/...`) and download normally. The parser marks a file `StoreOnly` when its `external_url` or `download_url` goes to a store host (xbox.com, microsoft.com, playstation.com, nintendo.com, steampowered.com, apple.com) or is `none`; the browser always hides those and counts them in the header ("STORE-ONLY HIDDEN"). Community hosts stay: the row says "Open Link" and opens the page in the web browser.
+
