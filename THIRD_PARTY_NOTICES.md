@@ -22,6 +22,7 @@ Used in:
 - `src/UI/MenuEntry.cs` (from `src/UI/MainMenuButton.cs`): the main-menu entry cloned from Quickplay.
 - `src/UI/HierarchyDump.cs`, `src/UI/Notify.cs`: the menu dump and safe toasts.
 - `src/Game/DownloadLibrary.cs` (from `src/Game/ReceivedLibrary.cs`): adding songs to YARG's library without a rescan, with a prefix on `SongSorting.SortEntries` and a re-sort deferred to `MusicLibraryMenu.OnEnable`.
+- `installer/install.ps1` (from `installer/install.ps1`) and `installer/install.sh` (from `installer/install.sh`): finding the YARC Launcher's installs, the pinned and checksum-verified BepInEx download, the Linux app shortcut, and the auto-reinstall (a scheduled task running a `FileSystemWatcher` on Windows, systemd user units on Linux). `installer/Install YARG Song Browser.bat` follows its `.bat`.
 
 ```
 MIT License

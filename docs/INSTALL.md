@@ -2,9 +2,9 @@
 
 The plugin runs inside YARG through **BepInEx 5** (the Mono build, not IL2CPP). YARG itself isn't changed: BepInEx sits next to it in the install folder and loads the plugin at startup.
 
-**Nightly is the main target.** The plugin compiles against nightly **b4507** and stable **v0.15.0**, and finds every YARG internal it needs in both. Test on a nightly first: in the YARC Launcher, install the newest nightly alongside stable. In-game testing on Linux is the Phase 0 check below.
+**Nightly is the main target**: the Song Browser page needs a nightly YARG (tested on b4509). The rest of the plugin also loads on stable v0.15.0.
 
-There is no installer script yet (planned for Phase 5), so these steps are by hand.
+**Use the installers in the release zip** (README.md, "Install"): `Install YARG Song Browser.bat` on Windows, `bash install.sh` on Linux. They do everything below, keep a copy of your plugins and settings, and can put it all back after a YARG update. The steps below are the same thing by hand, for when the installers can't be used.
 
 ## 1. Find the YARG install folder
 
@@ -99,13 +99,13 @@ Enabled = true
 
 ## 3. Install the plugin
 
-Until there are releases, build it (next section) or take a built `YargSongBrowser.dll`, and copy it to:
+Copy the four DLLs from the release zip's `plugin/` folder (or from a build, next section) to:
 
 ```
-<YARG folder>/BepInEx/plugins/YargSongBrowser/YargSongBrowser.dll
+<YARG folder>/BepInEx/plugins/YargSongBrowser/
 ```
 
-From Phase 2 on, three more DLLs go in the same folder: `SharpCompress.dll`, `Microsoft.Bcl.AsyncInterfaces.dll` and `System.Text.Encoding.CodePages.dll` (for unpacking downloads).
+They are `YargSongBrowser.dll`, `SharpCompress.dll`, `Microsoft.Bcl.AsyncInterfaces.dll` and `System.Text.Encoding.CodePages.dll` (the last three unpack downloads).
 
 **Optional:** the plugin uses an external CON converter, `RbCon2Yarg.dll`, if one is in the same folder. It isn't part of this project and isn't provided. Without it, Rock Band CONs are stored as they are, and YARG rejects some of them at scan time ("Mogg file uses unsupported encryption"). The plugin's BepInEx log says whether it found one, the first time a download folder opens.
 
@@ -139,7 +139,7 @@ To check that a YARG version still has everything the plugin uses, without start
 dotnet run --project tools/HookAudit -- "<YARG folder>/YARG_Data/Managed"
 ```
 
-## 5. Check that it works (Phase 0)
+## 5. Check that it works
 
 Start YARG (on Linux through `run_bepinex.sh`), wait for the main menu, then look in `BepInEx/LogOutput.log`:
 
@@ -150,9 +150,9 @@ grep "YARG Song Browser" BepInEx/LogOutput.log
 Expected, with your own numbers and paths:
 
 ```
-[Info   :YARG Song Browser] YARG Song Browser 0.0.1 loaded.
-[Info   :YARG Song Browser] YARG version: v0.15.0
-[Info   :YARG Song Browser] Hook check: all 39 YARG targets found.
+[Info   :YARG Song Browser] YARG Song Browser 1.0.0 loaded.
+[Info   :YARG Song Browser] YARG version: b4509
+[Info   :YARG Song Browser] Hook check: all 118 YARG targets found.
 [Info   :YARG Song Browser] SongContainer.Count: 1234 songs in the library.
 [Info   :YARG Song Browser] YARG data folder: /home/you/.config/unity3d/YARC/YARG/release
 [Info   :YARG Song Browser] Song folders (1): /home/you/Songs
@@ -162,9 +162,11 @@ After a rescan in YARG's music library, a `Library changed: ...` line shows the 
 
 ## After a YARG update
 
-The YARC Launcher replaces the whole YARG folder when it updates YARG, which **removes BepInEx and the plugin**. Repeat steps 2 and 3 for the new install (the folder `<id>` may change too). An installer script that does this is planned for Phase 5.
+The YARC Launcher replaces the whole YARG folder when it updates YARG, which **removes BepInEx, the plugin and every plugin's settings**. Repeat steps 2 and 3 for the new install (the folder `<id>` may change too), or let the installers' automatic reinstall do it (README.md, "After a YARG update").
 
 ## Uninstall
+
+With the installers: `install.ps1 -Uninstall` (Windows) or `bash install.sh --uninstall` (Linux). By hand:
 
 - The plugin: delete `BepInEx/plugins/YargSongBrowser/`.
 - BepInEx too, on Linux: delete `BepInEx/`, `run_bepinex.sh`, `libdoorstop.so` and `changelog.txt` from the YARG folder. On Windows: `BepInEx\`, `winhttp.dll`, `doorstop_config.ini`, `.doorstop_version` and `changelog.txt`. Or let the launcher reinstall YARG.

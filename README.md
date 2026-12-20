@@ -1,36 +1,106 @@
 # YARG Song Browser
 
-A BepInEx 5 plugin for [YARG](https://github.com/YARC-Official/YARG) that will add a **Song Browser** screen to YARG's own menus: search, filter and sort song sites' YARG-compatible songs (first [Rhythmverse](https://rhythmverse.co); Chorus Encore and others later), download them into a songs folder, and play them without leaving the game, with a guitar, drums or a keyboard.
+A BepInEx 5 plugin for [YARG](https://github.com/YARC-Official/YARG) that adds a **Song Browser** to YARG's main menu: browse, search, preview and download songs from song sites without leaving the game, then play them straight away. It works with a guitar, drums, a gamepad, a mouse or a keyboard. [Rhythmverse](https://rhythmverse.co) is the first song site; the plugin is built so others (such as Chorus Encore) can be added later.
 
-**Status: the Song Browser looks like YARG's music library, 2026-12-19 (nightly only).** The main menu's **Song Browser** entry opens a copy of the music library page listing songs from Rhythmverse: sorted the way the library sorts (Song, Artist, Charter, Duration, Year, Date Added, plus Most Downloaded) with section headers, Full Band by default (Yellow adds keys), and the library's sidebar filled before download (album art, source, charter, album, genre, year, length, rating, difficulty rings) with a **Download Song** button. Settings are under Orange (More Options). Resting on a song plays a 30-second preview from Deezer (docs/PREVIEWS.md). Downloaded songs go straight into the music library, no rescan needed; one YARG can't play (such as a CON with encrypted audio) says why. The song source and downloads also work from a terminal:
+**Status: 1.0.0, feature complete (2026-12-20). Needs nightly YARG** (tested on b4509). The repository is private for now.
 
-```bash
-dotnet run --project tools/SongQuery -- search "Iron Maiden" --instrument drums
-```
+## What it does
 
-```bash
-dotnet run --project tools/SongQuery -- download "Iron Maiden" --instrument drums --pick 3
-```
+- **A page that looks and works like YARG's music library.** The main menu's **Song Browser** entry opens a copy of the music library page: the search bar, the "SORTED BY …" header, the song list with section headers, and the sidebar with album art, source, charter, album, genre, year, length, content rating and the instrument difficulty rings, all filled in before you download.
+- **Sort** (Blue) by Song, Artist, Charter, Duration, Year, Date Added or Most Downloaded (and Most Thanked while searching), either way round. Clicking the sort header or the parts label with a mouse opens the same menus; the arrows reverse the order.
+- **Filter by parts** (hold Blue): Full Band (guitar, bass, drums, vocals) by default; tick any mix of parts. Yellow toggles keys.
+- **Search** by artist or title, with YARG's search bar (and the [on-screen keyboard plugin](https://github.com/Crono141/yarg-onscreen-keyboard) on a controller).
+- **30-second previews**: resting on a song plays its preview from Deezer, like the music library's own previews. Can be turned off.
+- **One-button downloads** (Green, "Download Song") from Rhythmverse's own files and from Google Drive and Dropbox links (files and folders). Two downloads run at a time; the row shows progress, then "In Library".
+- **Play without a rescan.** A downloaded song appears in the music library straight away. A newer version of a song replaces the old one in the library. A song YARG can't play says so ("Can't Play") with YARG's reason.
+- **Knows your library.** Songs you already have are marked ("In Library", or "Other Chart in Library" for a different chart of the same song), or hidden if you choose.
+- **Hides what it can't download**: official DLC whose link only leads to a store, and (optionally) Rock Band CON files.
+- **Settings** under Orange (More Options): previews, hide songs in your library, hide Rock Band CONs, and the download folder (picked in game). Downloads go to `~/YARG Songs/Downloads` (Linux) or `Documents\YARG Songs\Downloads` (Windows) unless you change it.
+- **Polite to the song site**: it only asks Rhythmverse for what you look at (one page at a time, the next page when you scroll near the end), with one list request and two downloads at a time, and caches answers and album art.
 
-`download` installs the picked row into `~/YARG Songs/Downloads` (or `--to folder`). API notes: [docs/RHYTHMVERSE.md](docs/RHYTHMVERSE.md); downloads and the library: [docs/LIBRARY.md](docs/LIBRARY.md).
+Song charts are the work of their authors: each song shows its charter, and More Options opens the song's page on Rhythmverse.
 
 ## Install
 
-See [docs/INSTALL.md](docs/INSTALL.md) (Linux and Windows). In short: install BepInEx 5.4.23.6 into the YARG folder, put `YargSongBrowser.dll` in `BepInEx/plugins/YargSongBrowser/`, and on Linux start YARG through `run_bepinex.sh`.
+Get the release zip (`YargSongBrowser-<version>.zip`) and unzip it. **Close YARG** before installing.
 
-The YARC Launcher removes BepInEx and the plugin whenever it updates YARG, so they have to be installed again after each update.
+### Windows
+
+1. Double-click **Install YARG Song Browser.bat**.
+2. It finds your YARG installs from the YARC Launcher (it asks which one if there are several), installs BepInEx 5.4.23.6 there if it's missing, and copies the plugin.
+3. It asks whether to **put everything back automatically after YARG updates**. Say yes (see below).
+4. Start YARG from the YARC Launcher as usual and choose **Song Browser** in the main menu.
+
+### Linux (CachyOS, Bazzite and others)
+
+1. Open a terminal in the unzipped folder and run:
+
+   ```bash
+   bash install.sh
+   ```
+
+   It needs `unzip`, and `curl` or `wget` (all usually installed already). It finds your YARG installs from the YARC Launcher, installs BepInEx 5.4.23.6 if it's missing, copies the plugin, and asks about the automatic reinstall (say yes). To install into a YARG folder that isn't from the launcher: `bash install.sh "/path/to/YARG folder"`.
+2. **Start YARG from the new "YARG (Song Browser) Nightly b####" app shortcut** in your applications menu, not the launcher's Play button (see below why).
+3. Choose **Song Browser** in the main menu.
+
+**Bazzite or SteamOS Game Mode:** in Desktop Mode, add the "YARG (Song Browser)" shortcut to Steam as a non-Steam game (Steam → Games → Add a Non-Steam Game), then start it from Game Mode.
+
+#### Why not the launcher's Play button on Linux?
+
+On Linux, BepInEx (the mod loader) only loads when YARG is started through `run_bepinex.sh`, which BepInEx puts in the YARG folder. The YARC Launcher's Play button starts YARG directly, so YARG runs fine but **without any plugins**. The launcher has no setting to change that, and the only way to make its Play button load BepInEx would be to replace YARG's own program file, which this project won't do (it never changes YARG's files, and the launcher would undo it on the next update anyway).
+
+So the installer adds a shortcut instead. It does three things each time:
+
+1. If a YARG update removed BepInEx or the plugin, it puts them back (with your other plugins and settings, see below).
+2. It starts YARG through `run_bepinex.sh`.
+3. When you quit, it saves a copy of your plugins and their settings.
+
+On Windows none of this is needed: BepInEx loads through a `winhttp.dll` next to `YARG.exe`, so the launcher's Play button loads it.
+
+#### YARG.exe under Wine or Proton
+
+`install.sh` also handles a Windows YARG (`YARG.exe`) run through Wine or Proton: it installs the Windows BepInEx. Wine must then be told to load BepInEx's `winhttp.dll`: start YARG with `WINEDLLOVERRIDES="winhttp=n,b"` (Steam or Lutris launch options: `WINEDLLOVERRIDES="winhttp=n,b" %command%`).
+
+### After a YARG update
+
+When the YARC Launcher updates (or verifies) YARG, it replaces the whole YARG folder, which **removes BepInEx, every plugin and all their settings**. Your downloaded songs are outside the YARG folder and are never touched.
+
+The installer keeps a copy of each install's `BepInEx/plugins` and `BepInEx/config` (so other plugins, such as the on-screen keyboard, and their settings too), and can put everything back by itself:
+
+| | How it notices an update | When the copy is refreshed |
+|---|---|---|
+| Windows | A hidden watcher, started at logon by a per-user scheduled task ("YARG Song Browser auto-reinstall", no admin rights needed), sees the launcher change the install and reinstalls once it has finished. It also checks every 30 minutes. | At each check while everything is installed |
+| Linux | A systemd user service starts when the launcher changes an install, and every 30 minutes and at login; the app shortcut also checks every time you start YARG. | When you quit YARG from the shortcut, and at each check |
+
+Without the automatic reinstall, just run the installer again after an update. The installer's own files (its copy of itself and the plugin, the BepInEx download, the saved copies and the log) are in `%LOCALAPPDATA%\YargSongBrowser` (Windows) or `~/.local/share/YargSongBrowser` (Linux).
+
+### Update the plugin
+
+Run the new release's installer the same way. Your settings stay.
+
+### Uninstall
+
+- Windows: `powershell -ExecutionPolicy Bypass -File install.ps1 -Uninstall`
+- Linux: `bash install.sh --uninstall`
+
+This removes the Song Browser, its saved copy and shortcut, and turns the automatic reinstall off when no install is left. BepInEx, other plugins and your downloaded songs stay. To turn off only the automatic reinstall: `-RemoveAutoReinstall` (Windows) or `--remove-auto-reinstall` (Linux).
+
+Manual install without the installers, and building from source: [docs/INSTALL.md](docs/INSTALL.md).
+
+### Something wrong?
+
+The log is `BepInEx/LogOutput.log` in the YARG folder (rewritten at every start); lines from the plugin start with `[… :YARG Song Browser]`. At startup it checks every YARG internal it uses and switches off just the parts whose internals are missing in your YARG version, saying which in the log. The automatic reinstall writes `auto-reinstall.log` in the installer's folder above.
 
 ## Tested YARG versions
 
-Nightly is the main target; stable is kept working from the same DLL while that stays cheap.
-
-| YARG | Builds | Hook audit | In game |
-|---|---|---|---|
-| b4509 (nightly) | (b4507 DLL) | 39/39 in game | Phase 0 passed |
-| b4507 (nightly) | yes | 50/50 | not yet |
-| v0.15.0 (stable) | yes, and RefCheck passes on the nightly-built DLL | 50/50 | not yet |
+| YARG | Hook audit (offline) | In game |
+|---|---|---|
+| b4509 (nightly) | 118/118 | Crono141, through 0.6.2; 0.7.x and 1.0.0 (no-rescan downloads, installers) not yet |
+| v0.15.0 (stable) | builds; the Song Browser page is nightly-only | no |
 
 ## Build
+
+Needs the .NET SDK 8 or newer and an installed YARG to compile against (its `YARG_Data/Managed`; nothing from YARG is committed or shipped).
 
 ```bash
 cp local.props.example local.props   # then set YargManagedDir to <YARG folder>/YARG_Data/Managed
@@ -40,16 +110,32 @@ cp local.props.example local.props   # then set YargManagedDir to <YARG folder>/
 dotnet build src -c Release
 ```
 
-Check a YARG install for every internal the plugin uses, without running it:
-
 ```bash
-dotnet run --project tools/HookAudit -- "<YARG folder>/YARG_Data/Managed"
+installer/package.sh                  # dist/YargSongBrowser-<version>.zip: both installers and the plugin
 ```
 
-Check that a DLL built against one YARG also binds to another (every YARG and Unity member it calls exists there with the same signature):
+Checks:
+
+```bash
+dotnet test tests                                                    # sources, parser, sorting, downloads (no game needed)
+```
+
+```bash
+dotnet run --project tools/HookAudit -- "<YARG folder>/YARG_Data/Managed"   # every YARG internal used, offline
+```
 
 ```bash
 dotnet run --project tools/RefCheck -- src/bin/Release/netstandard2.1/YargSongBrowser.dll "<other YARG folder>/YARG_Data/Managed"
+```
+
+The song source and downloads also work from a terminal, through the plugin's own code:
+
+```bash
+dotnet run --project tools/SongQuery -- search "Iron Maiden" --instrument drums
+```
+
+```bash
+dotnet run --project tools/SongQuery -- download "Iron Maiden" --instrument drums --pick 3
 ```
 
 ## Layout
@@ -60,22 +146,24 @@ dotnet run --project tools/RefCheck -- src/bin/Release/netstandard2.1/YargSongBr
 - `src/Game/`: everything that touches YARG. `HookTargets.cs` lists every YARG internal used; `HookChecker.cs` checks them; `YargProbe.cs` reads YARG's public state.
 - `src/Sources/`: song sources behind one interface (`ISongSource`: search and download), the shared models and the disk cache. `src/Sources/Rhythmverse/`: the Rhythmverse source (its website API client, parser, dictionary and downloader). `src/Downloads/`: the download queue, installer, installed-songs index and the CON external-processing hook (`IConConverter`, loaded from the colocated `RbCon2Yarg.dll` - docs/LIBRARY.md), the same for every source. None of these reference Unity or YARG; all are tested in `tests/`.
 - `tools/HookAudit/`: the offline hook check. `tools/RefCheck/`: checks a built DLL binds to another YARG install. `tools/SongQuery/`: searches and downloads from a terminal, through the plugin's own code.
-- `docs/HOOKS.md`: YARG's hook points and how they differ between versions. `docs/INSTALL.md`: installing.
-- `docs/TEXT-INPUT.md`: how the browser works with the on-screen keyboard plugin ([Crono141/yarg-onscreen-keyboard](https://github.com/Crono141/yarg-onscreen-keyboard)). `docs/PLUGIN-MANAGER.md`: a planned tool that reinstalls BepInEx and plugins after YARG updates. `docs/LIBRARY.md`: where downloads go, single-folder scans, CON files. `docs/PREVIEWS.md`: song previews from Deezer.
+- `installer/`: the Windows (`install.ps1`, run by the `.bat`) and Linux (`install.sh`) installers, and `package.sh`, which builds the release zip.
+- `docs/HOOKS.md`: YARG's hook points and how they differ between versions. `docs/INSTALL.md`: installing by hand. `docs/UI.md`: the page and its controls.
+- `docs/TEXT-INPUT.md`: how the browser works with the on-screen keyboard plugin ([Crono141/yarg-onscreen-keyboard](https://github.com/Crono141/yarg-onscreen-keyboard)). `docs/PLUGIN-MANAGER.md`: notes on a separate tool that reinstalls BepInEx and plugins after YARG updates (the installers now do this for their own installs). `docs/LIBRARY.md`: where downloads go, single-folder scans, CON files. `docs/PREVIEWS.md`: song previews from Deezer.
 - `reference/`: prior-art repos cloned for reading (git-ignored).
 
 ## Built on the work of
 
 - [YARG](https://github.com/YARC-Official/YARG) by YARC (LGPL-3.0): the game this extends. The plugin doesn't change or redistribute it.
 - [BepInEx](https://github.com/BepInEx/BepInEx) and [HarmonyX](https://github.com/BepInEx/HarmonyX): the mod loader and patching library.
-- [YargNetplay](https://github.com/Johnnycyan/YargNetplay) by Johnnycyan (MIT): the template for the in-game half: pages cloned from YARG's own menus, the main-menu entry, adding songs to the library without a rescan, toasts, installers.
+- [YargNetplay](https://github.com/Johnnycyan/YargNetplay) by Johnnycyan (MIT): the template for the in-game half: pages cloned from YARG's own menus, the main-menu entry, adding songs to the library without a rescan, toasts, and the installers (finding launcher installs, the pinned BepInEx download, the auto-reinstall).
 - [YARG-Setlist-Bridge](https://github.com/d4g/YARG-Setlist-Bridge) (Unlicense): building against an installed YARG, and switching features off when YARG's internals change.
 - [YARGLE](https://github.com/djrobson5/YARGLE) by djrobson5 (MIT): the Rhythmverse source's response parsing is adapted from it; also the reference for downloads, duplicates and CON reading.
 - [LemmeGetThatSong](https://github.com/shawkin6cbu/LemmeGetThatSong) (MIT): container detection by magic bytes, CON unpacking, Rhythmverse and Encore search.
 - [YASS](https://github.com/DevPrice/YASS) by DevPrice (Unlicense): reading `songcache.bin` and YARG's data paths.
 - [Bridge](https://github.com/Geomitron/Bridge) by Geomitron (GPL-3.0): reference only, for the Chorus Encore API.
 - [yarg-browser](https://github.com/pboutin/yarg-browser) by pboutin (no license): reference only, for request shapes.
-- [Rhythmverse](https://rhythmverse.co) and its chart authors, whose work this browses. The browser will show each song's charter and link to its Rhythmverse page.
+- [Rhythmverse](https://rhythmverse.co) and its chart authors, whose work this browses. The browser shows each song's charter and opens its Rhythmverse page.
+- [Deezer](https://www.deezer.com): the 30-second previews, from its public search API.
 
 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) lists which files started from another project's code.
 
