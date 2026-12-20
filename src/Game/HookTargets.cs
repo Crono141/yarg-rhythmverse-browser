@@ -44,6 +44,8 @@ namespace YargSongBrowser.Game
         public const string BrowsePage = "BrowsePage";
         /// <summary>The download folder setting: YARG's folder picker and song folders.</summary>
         public const string DownloadFolder = "DownloadFolder";
+        /// <summary>30-second previews played through YARG's audio engine.</summary>
+        public const string Previews = "Previews";
         /// <summary>YARG's toasts, for download notifications.</summary>
         public const string Toasts = "Toasts";
 
@@ -160,6 +162,16 @@ namespace YargSongBrowser.Game
             new HookTarget(DownloadFolder, "YARG.Helpers.FileExplorerHelper", "OpenFolder", MemberKind.Method),
             new HookTarget(DownloadFolder, "YARG.Helpers.PathHelper", "SetlistPath", MemberKind.Property),
             new HookTarget(DownloadFolder, "YARG.Settings.SettingsManager", "SaveSettings", MemberKind.Method),
+
+            // ---- Previews: Deezer clips played like the library's own preview (PreviewContext)
+            new HookTarget(Previews, "YARG.Core.Audio.GlobalAudioHandler", "LoadCustomFile", MemberKind.Method),
+            new HookTarget(Previews, "YARG.Core.Audio.StemMixer", "Length", MemberKind.Property),
+            new HookTarget(Previews, "YARG.Core.Audio.StemMixer", "SetPosition", MemberKind.Method),
+            new HookTarget(Previews, "YARG.Core.Audio.StemMixer", "FadeIn", MemberKind.Method),
+            new HookTarget(Previews, "YARG.Core.Audio.StemMixer", "FadeOut", MemberKind.Method),
+            new HookTarget(Previews, "YARG.Core.Audio.StemMixer", "Play", MemberKind.Method),
+            new HookTarget(Previews, "YARG.Core.Audio.StemMixer", "Pause", MemberKind.Method),
+            new HookTarget(Previews, "YARG.Settings.SettingsManager+SettingContainer", "PreviewVolume", MemberKind.Property),
 
             // ---- Toasts
             new HookTarget(Toasts, "YARG.Menu.Persistent.ToastManager", "ToastInformation", MemberKind.Method),

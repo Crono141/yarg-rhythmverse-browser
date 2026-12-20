@@ -56,6 +56,9 @@ namespace YargSongBrowser
         internal static ConfigEntry<SongSort> BrowseSort { get; private set; }
         internal static ConfigEntry<bool> HideCons { get; private set; }
 
+        /// <summary>30-second previews of the selected song from Deezer.</summary>
+        internal static ConfigEntry<bool> Previews { get; private set; }
+
         private Harmony _harmony;
 
         private void Awake()
@@ -70,6 +73,9 @@ namespace YargSongBrowser
             BrowseSort = Config.Bind("Browse", "Sort", SongSort.MostDownloaded, "How results are ordered.");
             HideCons = Config.Bind("Browse", "HideRockBandCons", false,
                 "Leave Rock Band CON files out of the results. Their audio may be encrypted, which YARG can't play.");
+            Previews = Config.Bind("Previews", "Enabled", true,
+                "Play a 30-second preview of the selected song, from Deezer's public music API. Sends the artist and title " +
+                "of the song you stop on to Deezer (once per song; answers are cached).");
             DumpMenus = Config.Bind("Debug", "DumpMenus", false,
                 "Write YARG's menu hierarchy to BepInEx/" + HierarchyDump.FileName + " each time the main menu loads.");
 

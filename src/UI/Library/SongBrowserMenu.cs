@@ -52,6 +52,7 @@ namespace YargSongBrowser.UI.Library
 
         private SidebarView _sidebar;
         private StatsColumn _stats;
+        private readonly PreviewPlayer _preview = new PreviewPlayer();
         private static readonly AccessTools.FieldRef<ListMenu<ViewType, SongView>, List<SongView>> PooledRows =
             AccessTools.FieldRefAccess<ListMenu<ViewType, SongView>, List<SongView>>("_viewObjects");
         private BrowserPopup _popup;
@@ -228,6 +229,7 @@ namespace YargSongBrowser.UI.Library
             if (_scheme != null) Navigator.Instance?.RemoveScheme(_scheme);
             _scheme = null;
             _sidebar?.Release();
+            _preview.Stop();
             if (_popup != null && _popup.IsOpen) _popup.Close();
         }
 
@@ -393,6 +395,7 @@ namespace YargSongBrowser.UI.Library
             if (_sidebar == null) return;
             var song = (CurrentSelection as SongRowType)?.Song;
             _sidebar.Show(song);
+            _preview.Select(song);
             if (song == null) return;
             var action = ActionFor(song, out var item);
             switch (action)
@@ -637,6 +640,12 @@ namespace YargSongBrowser.UI.Library
             }
 
             items.Add(new BrowserPopup.Item("Parts: " + BrowseOptions.PartsLabel(Plugin.BrowseParts.Value), OpenPartsPopup, close: false));
+            items.Add(new BrowserPopup.Item("Song Previews: " + (Plugin.Previews.Value ? "On" : "Off"), () =>
+            {
+                Plugin.Previews.Value = !Plugin.Previews.Value;
+                _preview.Stop();
+                if (Plugin.Previews.Value) _preview.Select((CurrentSelection as SongRowType)?.Song);
+            }, close: false));
             items.Add(new BrowserPopup.Item("Hide Rock Band CONs: " + (Plugin.HideCons.Value ? "On" : "Off"), () =>
             {
                 Plugin.HideCons.Value = !Plugin.HideCons.Value;

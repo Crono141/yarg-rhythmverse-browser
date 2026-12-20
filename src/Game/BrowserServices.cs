@@ -27,6 +27,8 @@ namespace YargSongBrowser.Game
         /// <summary>The source searches go to. One for now.</summary>
         public readonly ISongSource Source;
         public readonly BrowseResults Results = new BrowseResults();
+        /// <summary>30-second previews (Deezer), sharing the response cache.</summary>
+        public readonly Previews.DeezerPreviews Previews;
 
         public DownloadQueue Queue { get; private set; }
         public InstalledIndex Index { get; private set; }
@@ -43,6 +45,7 @@ namespace YargSongBrowser.Game
         {
             var cache = new ResponseCache(Path.Combine(BepInEx.Paths.CachePath, "YargSongBrowser"));
             var rhythmverse = new RhythmverseSource(cache);
+            Previews = new Previews.DeezerPreviews(cache);
             Sources = new SourceRegistry(rhythmverse);
             Source = rhythmverse;
         }

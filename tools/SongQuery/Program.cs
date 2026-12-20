@@ -53,6 +53,8 @@ namespace YargSongBrowser.Tools
                         break;
                     case "download":
                         return await Download(source, sources, options, string.Join(" ", words));
+                    case "preview":
+                        return await Preview(cache, source, options, words);
                     case "dictionary":
                         Console.WriteLine((await rhythmverse.Client.GetDictionaryAsync()).Raw.ToString());
                         break;
@@ -185,6 +187,38 @@ namespace YargSongBrowser.Tools
             Console.Error.WriteLine($"Saved the raw response to {path}");
         }
 
+        /// <summary>
+        /// preview "Artist" "Title": the Deezer preview the browser would play. preview --search text: the same for
+        /// the first rows of a search, to see how often a chart finds its preview.
+        /// </summary>
+        private static async Task<int> Preview(ResponseCache cache, ISongSource source, Dictionary<string, List<string>> options, List<string> words)
+        {
+            using var deezer = new YargSongBrowser.Previews.DeezerPreviews(cache);
+            var pairs = new List<(string Artist, string Title)>();
+            if (options.TryGetValue("search", out var text))
+            {
+                var page = await source.SearchAsync(BuildQuery(options, string.Join(" ", text)));
+                pairs.AddRange(page.Songs.Take(int.TryParse(options.TryGetValue("count", out var c) ? c.Last() : "", out int n) ? n : 10)
+                    .Select(x => (x.Artist, x.Title)));
+            }
+            else if (words.Count == 2) pairs.Add((words[0], words[1]));
+            else
+            {
+                Console.Error.WriteLine("Usage: preview \"Artist\" \"Title\"   or   preview --search \"text\" [--count N]");
+                return 2;
+            }
+
+            int found = 0;
+            foreach (var (artist, title) in pairs)
+            {
+                var audio = await deezer.GetAudioAsync(artist, title, System.Threading.CancellationToken.None);
+                if (audio != null) found++;
+                Console.WriteLine($"{(audio != null ? $"{audio.Length / 1024,5} KB" : "   none")}  {artist} - {title}");
+            }
+            Console.WriteLine($"{found} of {pairs.Count} have a preview.");
+            return 0;
+        }
+
         private static SongSort ParseSort(string name) => name switch
         {
             "downloads" => SongSort.MostDownloaded,
@@ -220,6 +254,7 @@ namespace YargSongBrowser.Tools
             Console.WriteLine("         [--save file.json] [--no-cache]");
             Console.WriteLine("  download [text] [search options] --pick N | --id FILE_ID  [--to folder]");
             Console.WriteLine("         (default folder: ~/YARG Songs/Downloads)");
+            Console.WriteLine("  preview \"Artist\" \"Title\" | preview --search text [--count N]   Deezer 30-second previews");
             Console.WriteLine("  dictionary [--save file.json]   Rhythmverse's filter labels");
             Console.WriteLine("  filters [--save file.json]      Rhythmverse's filter list");
             Console.WriteLine("Example: search \"Iron Maiden\" --instrument drums");

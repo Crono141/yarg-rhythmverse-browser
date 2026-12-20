@@ -13,6 +13,7 @@
   <ItemGroup>
     <Compile Include="..\..\src\Sources\**\*.cs" Link="src\Sources\%(RecursiveDir)%(Filename)%(Extension)" />
     <Compile Include="..\..\src\Downloads\*.cs" Link="src\Downloads\%(Filename)%(Extension)" />
+    <Compile Include="..\..\src\Previews\*.cs" Link="src\Previews\%(Filename)%(Extension)" />
   </ItemGroup>
 
   <ItemGroup>
