@@ -82,10 +82,11 @@ namespace YargSongBrowser.Downloads
                             " - Rock Band CONs will be processed on download.");
                 return instance;
             }
-            catch (Exception e) when (e is IOException || e is BadImageFormatException ||
-                                      e is ReflectionTypeLoadException || e is FileLoadException ||
-                                      e is UnauthorizedAccessException)
+            catch (Exception e)
             {
+                // Any failure switches the feature off: a broken or hostile DLL
+                // (including one whose static constructor throws) must not be
+                // able to break opening the download folder.
                 log?.Invoke("Could not load " + LibraryFileName + "; external processing is off. " + e.Message);
                 return null;
             }
