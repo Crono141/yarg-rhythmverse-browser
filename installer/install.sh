@@ -215,6 +215,33 @@ EOF
     echo "  Added the app shortcut \"YARG (Song Browser) $(label "$t")\"."
 }
 
+# The plugin's files, listed in installed-files.txt in its folder: files an older version installed that this one no
+# longer ships are removed; files the installer didn't put there (copied by hand) are left alone.
+MANIFEST=installed-files.txt
+copy_plugin() { # source folder, plugin folder
+    local src="$1" dir="$2" name
+    mkdir -p "$dir"
+    if [ -f "$dir/$MANIFEST" ]; then
+        while IFS= read -r name; do
+            case "$name" in ""|*/*) continue ;; esac
+            [ -f "$src/$name" ] || rm -f "$dir/$name"
+        done < "$dir/$MANIFEST"
+    fi
+    cp -f "$src/"*.dll "$dir/"
+    (cd "$src" && for name in *.dll; do echo "$name"; done) > "$dir/$MANIFEST"
+}
+
+# App shortcuts for installs the launcher has since deleted (a removed YARG version).
+remove_stale_shortcuts() {
+    local file path
+    for file in "$APPS_DIR"/yarg-song-browser-*.desktop; do
+        [ -f "$file" ] || continue
+        path="$(sed -n 's/^Path=//p' "$file" | head -n 1)"
+        [ -n "$path" ] && [ ! -d "$(dirname "$path")" ] && rm -f "$file"
+    done
+    return 0
+}
+
 wine_note=0
 native_note=0
 install_into() { # folder
@@ -249,8 +276,7 @@ install_into() { # folder
         echo "  Restored your plugins and their settings from the copy saved before the update."
     fi
 
-    mkdir -p "$t/BepInEx/plugins/$PLUGIN"
-    cp -f "$src/"*.dll "$t/BepInEx/plugins/$PLUGIN/"
+    copy_plugin "$src" "$t/BepInEx/plugins/$PLUGIN"
     echo "  Installed $NAME."
 
     if [ "$kind" = native ]; then shortcut "$t"; native_note=1; else wine_note=1; fi
@@ -344,6 +370,7 @@ run_auto() {
         tries=$((tries + 1))
     done
 
+    remove_stale_shortcuts
     for dir in "${folders[@]}"; do
         [ "$(game_kind "$dir")" != none ] || continue
         if plugin_installed "$dir"; then snapshot "$dir"; continue; fi
@@ -456,6 +483,7 @@ if pgrep -x 'YARG\.(x86_64|exe)' >/dev/null 2>&1; then
 fi
 
 keep_copy
+remove_stale_shortcuts
 for t in "${targets[@]}"; do
     install_into "$t"
     snapshot "$t"

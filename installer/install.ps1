@@ -173,6 +173,21 @@ function Save-Snapshot($folder) {
     Move-Item $new $snap
 }
 
+# The plugin's files, listed in installed-files.txt in its folder: files an older version installed that this one no
+# longer ships are removed; files the installer didn't put there (copied by hand) are left alone.
+function Copy-Plugin($src, $dir) {
+    New-Item -ItemType Directory -Force -Path $dir | Out-Null
+    $manifest = Join-Path $dir 'installed-files.txt'
+    if (Test-Path $manifest) {
+        foreach ($name in @(Get-Content $manifest | Where-Object { $_ -and $_ -notmatch '[\\/]' })) {
+            if (-not (Test-Path (Join-Path $src $name))) { Remove-Item (Join-Path $dir $name) -Force -ErrorAction SilentlyContinue }
+        }
+    }
+    $files = @(Get-ChildItem (Join-Path $src '*.dll'))
+    foreach ($file in $files) { Copy-Item $file.FullName $dir -Force }
+    Set-Content -Path $manifest -Value @($files | ForEach-Object { $_.Name })
+}
+
 function Install-Into($folder) {
     $src = Get-PluginSource
     Write-Step "Installing into $(Get-Label $folder): $folder"
@@ -198,9 +213,7 @@ function Install-Into($folder) {
         Write-Host '  Restored your plugins and their settings from the copy saved before the update.'
     }
 
-    $pluginDir = Join-Path $folder "BepInEx\plugins\$Plugin"
-    New-Item -ItemType Directory -Force -Path $pluginDir | Out-Null
-    Copy-Item (Join-Path $src '*.dll') $pluginDir -Force
+    Copy-Plugin $src (Join-Path $folder "BepInEx\plugins\$Plugin")
     $version = (Get-Item (Join-Path $src "$Plugin.dll")).VersionInfo.ProductVersion -replace '\+.*'
     Write-Host "  Installed $Name $version."
 }

@@ -77,7 +77,7 @@ Without the automatic reinstall, just run the installer again after an update. T
 
 ### Update the plugin
 
-Run the new release's installer the same way. Your settings stay.
+Run the new release's installer the same way. Your settings stay. It replaces its kept copy of itself and the plugin, refreshes the automatic reinstall (Windows: the scheduled task and its watcher; Linux: the systemd units), removes files an older version installed that the new one no longer ships (listed in `installed-files.txt` in the plugin's folder; files you copied there yourself stay), and, on Linux, removes app shortcuts for YARG versions the launcher has deleted.
 
 ### Uninstall
 
