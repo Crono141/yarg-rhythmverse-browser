@@ -90,6 +90,7 @@ namespace YargSongBrowser
             {
                 _harmony = new Harmony(MyPluginInfo.PLUGIN_GUID);
                 MenuEntry.Install(_harmony);
+                DownloadLibrary.Install(_harmony);
             }
             catch (Exception e)
             {
@@ -129,7 +130,7 @@ namespace YargSongBrowser
                     switch (item.State)
                     {
                         case Downloads.DownloadState.Installed:
-                            Notify.Success($"Downloaded {name}. Refresh the music library to play it.");
+                            _ = AnnounceInstalled(item, name);
                             break;
                         case Downloads.DownloadState.External:
                             Notify.Info($"{name} is hosted on another site. Choose Open Link to get it in your web browser.");
@@ -143,6 +144,31 @@ namespace YargSongBrowser
                 {
                     Log.LogWarning($"Download notification failed: {e.Message}");
                 }
+            }
+        }
+
+        /// <summary>
+        /// After a download installs: scan it into the library, then say whether it's playable, and if not, why
+        /// (YARG's reason, such as encrypted audio).
+        /// </summary>
+        private static async System.Threading.Tasks.Task AnnounceInstalled(Downloads.DownloadItem item, string name)
+        {
+            try
+            {
+                if (!DownloadLibrary.Active)
+                {
+                    Notify.Success($"Downloaded {name}. Refresh the music library to play it.");
+                    return;
+                }
+                await DownloadLibrary.RescanAsync(DownloadFolder.Current);
+                string reason = item.Folder != null ? DownloadLibrary.CantPlayReason(item.Folder) : null;
+                if (reason != null) Notify.Warning($"Downloaded {name}, but YARG can't play it: {Downloads.BadSongsFile.Short(reason)}.");
+                else if (item.Folder != null && DownloadLibrary.HasSongIn(item.Folder)) Notify.Success($"Downloaded {name}. It's in your music library.");
+                else Notify.Warning($"Downloaded {name}, but YARG didn't find a song in it.");
+            }
+            catch (Exception e)
+            {
+                Log.LogWarning($"Download notification failed: {e.Message}");
             }
         }
 
@@ -167,6 +193,8 @@ namespace YargSongBrowser
                 if (!IsStartupScanDone()) return;
                 _libraryReady = true;
                 LogLibrary();
+                // Songs downloaded since YARG's last full rescan aren't in its cache: scan them in now.
+                _ = DownloadLibrary.RescanAsync(DownloadFolder.Current);
                 return;
             }
 

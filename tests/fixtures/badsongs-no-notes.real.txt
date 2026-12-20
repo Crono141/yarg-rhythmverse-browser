@@ -1,0 +1,5 @@
+Total Errors: 1
+
+/songs/Downloads/Bad Chart/notes.chart
+No notes found
+

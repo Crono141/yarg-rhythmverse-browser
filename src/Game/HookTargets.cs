@@ -77,6 +77,9 @@ namespace YargSongBrowser.Game
             new HookTarget(Library, "YARG.Menu.MusicLibrary.MusicLibraryMenu", "SetReload", MemberKind.Method),
             new HookTarget(Library, "YARG.Menu.MusicLibrary.MusicLibraryMenu", "RefreshAndReselect", MemberKind.Method),
             new HookTarget(Library, "YARG.Settings.SettingsManager", "SaveSettings", MemberKind.Method),
+            new HookTarget(Library, "YARG.Core.Song.SongEntry", "Hash", MemberKind.Property),
+            new HookTarget(Library, "YARG.Core.Song.SongEntry", "ActualLocation", MemberKind.Property),
+            new HookTarget(Library, "YARG.Settings.SettingsManager+SettingContainer", "UseFullDirectoryForPlaylists", MemberKind.Property),
 
             // ---- BrowsePage: the music library page cloned and driven by the plugin (nightly; docs/HOOKS.md)
             new HookTarget(BrowsePage, MenuManager, "_menus", MemberKind.Field),

@@ -428,6 +428,9 @@ namespace YargSongBrowser.UI.Library
                 case RowAction.Installed:
                     _sidebar.SetButton("In Library", false);
                     break;
+                case RowAction.CantPlay:
+                    _sidebar.SetButton("Can't Play", false);
+                    break;
                 case RowAction.Update:
                     _sidebar.SetButton("Update Song", true);
                     break;
@@ -488,6 +491,7 @@ namespace YargSongBrowser.UI.Library
             {
                 RowAction.Installed => SongRow.Good,
                 RowAction.Retry => SongRow.Bad,
+                RowAction.CantPlay => SongRow.Bad,
                 RowAction.Busy => SongRow.Muted,
                 RowAction.Update => SongRow.Warn,
                 RowAction.OpenExternal => SongRow.Muted,
@@ -531,7 +535,9 @@ namespace YargSongBrowser.UI.Library
         private static RowAction ActionFor(SongFile song, out DownloadItem item)
         {
             item = Services.Queue?.Find(song);
-            return SongRow.Action(song, item, Services.Index?.Find(song), Services.Library.Find(song));
+            var installed = Services.Index?.Find(song);
+            bool cantPlay = installed != null && DownloadLibrary.CantPlayReason(installed.Folder) != null;
+            return SongRow.Action(song, item, installed, Services.Library.Find(song), cantPlay);
         }
 
         /// <summary>Songs the player's YARG library already has (any chart of them), when they've chosen to hide those.</summary>
@@ -578,6 +584,10 @@ namespace YargSongBrowser.UI.Library
                     break;
                 case RowAction.Installed:
                     Notify.Info($"{song.Title} is already in your library.");
+                    break;
+                case RowAction.CantPlay:
+                    string folder = Services.Index?.Find(song)?.Folder;
+                    Notify.Warning($"YARG can't play this download of {song.Title}: {Downloads.BadSongsFile.Short(folder != null ? DownloadLibrary.CantPlayReason(folder) : null)}.");
                     break;
             }
             RefreshViewsObjects();
@@ -791,6 +801,7 @@ namespace YargSongBrowser.UI.Library
                 {
                     Notify.Success($"Downloads go to {outcome.Path}." + (outcome.Note != null ? " " + outcome.Note : ""));
                     await BrowserServices.Instance.OpenFolderAsync(outcome.Path);
+                    _ = DownloadLibrary.RescanAsync(outcome.Path);
                 }
             }
             catch (Exception e)

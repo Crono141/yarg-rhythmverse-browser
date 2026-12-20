@@ -1,0 +1,5 @@
+Total Errors: 1
+
+/songs/Downloads/Guns N' Roses - Sweet Child o' Mine [Farottone]/far_sweetchildomine2_rb3con - far_sweetchildomine2
+Mogg file uses unsupported encryption
+

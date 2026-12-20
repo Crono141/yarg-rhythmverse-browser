@@ -63,6 +63,17 @@ Rules:
 - Never run the plugin's scan while YARG's `RunRefresh` is running. `CacheHandler` keeps static progress state that YARG's loading screen reads.
 - Fallback when anything in step 3 is missing in a YARG version (the hook check turns `Library` off): tell the player to press Refresh, which does a full rescan.
 
+## Built: downloads play without a rescan (0.7.0, Crono141, 2026-12-20)
+
+`src/Game/DownloadLibrary.cs`, following the plan above with one correction: `RunScan` writes its cache for exactly the folders it's given, so scanning only the new song's folder would drop every other download from the plugin's cache. The plugin scans the **whole download folder** each time (a full scan that reuses its cache, so folders it has seen cost little).
+
+- **When:** once after YARG's startup scan (the loading screen has gone), after each download, and after the download folder changes. Never while YARG's loading screen is up, one at a time (a request during a scan makes it run once more, and waits for that).
+- **Files:** `BepInEx/cache/YargSongBrowser/downloads-songcache.bin` and `downloads-badsongs.txt`. YARG's `songcache.bin` and `badsongs.txt` are never touched.
+- **Into the library:** a Harmony prefix on `SongSorting.SortEntries` (internal) removes what it added last time and adds each scanned song whose hash YARG lacks. `Refresh` skips the re-sort when nothing is missing, re-sorts at once only while the music library is open (`RefreshAndReselect`), and otherwise on `MusicLibraryMenu.OnEnable` (a prefix), because the sort takes seconds on a big library. After the player's next full rescan YARG has the songs itself and the plugin adds none.
+- **Messages:** the download toast waits for the scan: "It's in your music library", "YARG can't play it: its audio is encrypted" (YARG's own reason, from the bad-songs file), or "YARG didn't find a song in it". A rejected download shows "Can't Play" on its row and its green button.
+- **Bad-songs format** (`src/Downloads/BadSongsFile.cs`): "Total Errors: N", then per song its path, reason lines and a blank line. A song inside a CON is listed as `<CON path> - <song id>`, so it's matched to its download by folder.
+- **Limits:** `SongContainer.RequestContainerRefresh` does nothing while YARG's library is empty, so a player with no songs at all still needs one rescan.
+
 ## CON files
 
 Researched in YARG.Core (stable v0.15.0 and nightly behave the same), Nautilus, LemmeGetThatSong and YARGLE.

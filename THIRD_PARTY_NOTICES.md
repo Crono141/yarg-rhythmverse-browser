@@ -21,6 +21,7 @@ Used in:
 - `src/UI/ProfilesTemplate.cs`: finding the Profiles page's parts over both of its layouts (now used by the menu dump only).
 - `src/UI/MenuEntry.cs` (from `src/UI/MainMenuButton.cs`): the main-menu entry cloned from Quickplay.
 - `src/UI/HierarchyDump.cs`, `src/UI/Notify.cs`: the menu dump and safe toasts.
+- `src/Game/DownloadLibrary.cs` (from `src/Game/ReceivedLibrary.cs`): adding songs to YARG's library without a rescan, with a prefix on `SongSorting.SortEntries` and a re-sort deferred to `MusicLibraryMenu.OnEnable`.
 
 ```
 MIT License

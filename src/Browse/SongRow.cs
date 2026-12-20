@@ -22,6 +22,8 @@ namespace YargSongBrowser.Browse
         OpenExternal,
         /// <summary>Not downloaded here, but the library has another chart of the song: still downloadable.</summary>
         OtherChartInLibrary,
+        /// <summary>Downloaded, but YARG's scanner rejected it (encrypted audio, no notes...).</summary>
+        CantPlay,
     }
 
     /// <summary>The text of one result row and its download status, without Unity (rich text tags are TextMeshPro's).</summary>
@@ -92,7 +94,9 @@ namespace YargSongBrowser.Browse
 
         /// <summary>Where the song's download stands, from the queue's item for it (if any) and the installed index.</summary>
         /// <param name="library">Whether the player's YARG library already has this song (<see cref="LibraryIndex"/>).</param>
-        public static RowAction Action(SongFile song, DownloadItem item, InstalledSong installed, LibraryState library = LibraryState.None)
+        /// <param name="cantPlay">YARG's scanner rejected the downloaded copy.</param>
+        public static RowAction Action(SongFile song, DownloadItem item, InstalledSong installed, LibraryState library = LibraryState.None,
+            bool cantPlay = false)
         {
             if (item != null)
             {
@@ -108,7 +112,11 @@ namespace YargSongBrowser.Browse
                         return RowAction.OpenExternal;
                 }
             }
-            if (installed != null) return installed.IsOutdated(song) ? RowAction.Update : RowAction.Installed;
+            if (installed != null)
+            {
+                if (installed.IsOutdated(song)) return RowAction.Update;
+                return cantPlay ? RowAction.CantPlay : RowAction.Installed;
+            }
             if (item != null && item.State == DownloadState.Installed) return RowAction.Installed;
             if (library == LibraryState.SameChart) return RowAction.Installed;
             if (song.IsExternal && !Sources.FileHosts.HostLink.Parse(song.ExternalUrl).Downloadable) return RowAction.OpenExternal;
@@ -127,6 +135,7 @@ namespace YargSongBrowser.Browse
             RowAction.Retry => "Retry",
             RowAction.OpenExternal => "Open Link",
             RowAction.OtherChartInLibrary => "Other Chart in Library",
+            RowAction.CantPlay => "Can't Play",
             _ => "Download",
         };
 
