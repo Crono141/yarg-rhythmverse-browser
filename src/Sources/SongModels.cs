@@ -66,6 +66,10 @@ namespace YargSongBrowser.Sources
         public string DownloadPageUrl = "";
         /// <summary>A direct download URL, absolute, or empty.</summary>
         public string DownloadUrl = "";
+        /// <summary>The chart has a video background (Chorus Encore says so; others don't).</summary>
+        public bool HasVideo;
+        /// <summary>For a chart with a video: the same chart without it, much smaller. Empty if there's none.</summary>
+        public string NoVideoUrl = "";
         /// <summary>Set when the file is hosted somewhere else (e.g. Google Drive) than its source.</summary>
         public string ExternalUrl = "";
 

@@ -62,8 +62,10 @@ namespace YargSongBrowser.Browse
             return "Unknown Date";
         }
 
+        /// <summary>Null (no header) when the store doesn't count thanks at all (Chorus Encore).</summary>
         public static string ThanksBand(long? thanks) => thanks switch
         {
+            null => null,
             >= 100 => "100+ Thanks",
             >= 50 => "50+ Thanks",
             >= 10 => "10+ Thanks",
@@ -71,8 +73,10 @@ namespace YargSongBrowser.Browse
             _ => "No Thanks Yet",
         };
 
+        /// <summary>Null (no header) when the store doesn't count downloads at all (Chorus Encore).</summary>
         public static string DownloadBand(long? downloads) => downloads switch
         {
+            null => null,
             >= 10000 => "10,000+ Downloads",
             >= 5000 => "5,000+ Downloads",
             >= 1000 => "1,000+ Downloads",

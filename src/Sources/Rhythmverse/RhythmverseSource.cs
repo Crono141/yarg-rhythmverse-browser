@@ -27,6 +27,8 @@ namespace YargSongBrowser.Sources.Rhythmverse
 
         public Task<SongPage> SearchAsync(SearchQuery query, CancellationToken cancel = default) => Client.SearchAsync(query, cancel);
 
+        public bool CanBrowseBy(SongSort sort, bool descending) => sort != SongSort.MostThanked;
+
         public Task<byte[]> GetAlbumArtAsync(SongFile song, CancellationToken cancel = default) => Client.GetAlbumArtAsync(song, cancel);
 
         public Task DownloadAsync(SongFile song, string destination, IProgress<(long Bytes, long? Total)> progress, CancellationToken cancel) =>

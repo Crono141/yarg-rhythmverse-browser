@@ -12,7 +12,7 @@ namespace YargSongBrowser.Sources
     }
 
     /// <summary>
-    /// A place songs come from: Rhythmverse now; Chorus Encore and others later. A source searches and downloads; the
+    /// A place songs come from: Rhythmverse and Chorus Encore. A source searches and downloads; the
     /// rest (queue, installer, library) is the same for all of them. Only ever called because the player asked.
     /// </summary>
     public interface ISongSource : IDownloader
@@ -24,6 +24,12 @@ namespace YargSongBrowser.Sources
         string Name { get; }
 
         Task<SongPage> SearchAsync(SearchQuery query, CancellationToken cancel = default);
+
+        /// <summary>
+        /// Whether browsing (no search text) can be ordered this way, in this direction, by the source itself. Searches
+        /// are sorted by the browser, so any sort works there.
+        /// </summary>
+        bool CanBrowseBy(SongSort sort, bool descending);
 
         /// <summary>
         /// The song's album art as image bytes (PNG or JPEG), or null if it has none. Only for the song the player has
@@ -43,13 +49,20 @@ namespace YargSongBrowser.Sources
     public sealed class SourceRegistry : IDownloader
     {
         private readonly Dictionary<string, ISongSource> _sources = new Dictionary<string, ISongSource>(StringComparer.Ordinal);
+        private readonly List<ISongSource> _ordered = new List<ISongSource>();
 
         public SourceRegistry(params ISongSource[] sources)
         {
-            foreach (var source in sources) _sources[source.Id] = source;
+            foreach (var source in sources)
+            {
+                if (_sources.ContainsKey(source.Id)) continue;
+                _sources[source.Id] = source;
+                _ordered.Add(source);
+            }
         }
 
-        public IEnumerable<ISongSource> All => _sources.Values;
+        /// <summary>Every source, in the order given (the order stores are listed and searched in).</summary>
+        public IReadOnlyList<ISongSource> All => _ordered;
 
         public ISongSource Get(string id) => _sources.TryGetValue(id ?? "", out var source) ? source : null;
 

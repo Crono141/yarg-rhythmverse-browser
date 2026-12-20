@@ -30,6 +30,7 @@ namespace YargSongBrowser.Tests
                 return Pages(query);
             }
 
+            public bool CanBrowseBy(SongSort sort, bool descending) => true;
             public Task<byte[]> GetAlbumArtAsync(SongFile song, CancellationToken cancel = default) => Task.FromResult<byte[]>(null);
 
             public Task DownloadAsync(SongFile song, string destination, IProgress<(long Bytes, long? Total)> progress, CancellationToken cancel) =>

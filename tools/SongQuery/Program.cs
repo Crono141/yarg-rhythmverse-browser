@@ -11,9 +11,9 @@ namespace YargSongBrowser.Tools
 {
     /// <summary>
     /// Song source queries and downloads from a terminal, through the plugin's own code (sources, queue, installer):
-    ///   search [text] [--source rhythmverse] [--instrument drums] [--genre metal] [--author name] [--filter key=value]...
+    ///   search [text] [--source rhythmverse|encore] [--instrument drums] [--genre metal] [--author name] [--filter key=value]...
     ///          [--sort newest|downloads|title|artist|charter|length|year] [--asc|--desc] [--page N] [--records N] [--save file] [--no-cache]
-    ///   download [text] [search options] --pick N | --id FILE_ID  [--to folder]
+    ///   download [text] [search options] --pick N | --id FILE_ID  [--to folder] [--no-video]
     ///   dictionary [--save file]   (Rhythmverse's filter labels)
     ///   filters [--save file]      (Rhythmverse's filter list)
     /// --save writes the raw response, to add as a test fixture (it skips the cache so the file is a real answer).
@@ -35,7 +35,9 @@ namespace YargSongBrowser.Tools
             var cache = noCache ? null : new ResponseCache(Path.Combine(
                 Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "YargSongBrowser", "cache"));
             using var rhythmverse = new RhythmverseSource(cache);
-            var sources = new SourceRegistry(rhythmverse);
+            bool noVideo = options.ContainsKey("no-video");
+            using var encore = new YargSongBrowser.Sources.Encore.EncoreSource(cache, wantVideo: () => !noVideo);
+            var sources = new SourceRegistry(rhythmverse, encore);
             string sourceId = options.TryGetValue("source", out var src) ? src.Last() : RhythmverseSource.SourceId;
             var source = sources.Get(sourceId);
             if (source == null)
@@ -233,7 +235,7 @@ namespace YargSongBrowser.Tools
         /// <summary>--name value pairs (repeatable) and bare words. Flags without a value: --no-cache, --asc, --desc.</summary>
         private static Dictionary<string, List<string>> Parse(List<string> args, out List<string> words)
         {
-            var flags = new HashSet<string> { "no-cache", "asc", "desc" };
+            var flags = new HashSet<string> { "no-cache", "asc", "desc", "no-video" };
             var options = new Dictionary<string, List<string>>();
             words = new List<string>();
             for (int i = 0; i < args.Count; i++)
@@ -249,10 +251,10 @@ namespace YargSongBrowser.Tools
         private static void PrintUsage()
         {
             Console.WriteLine("SongQuery: song source queries and downloads with the Song Browser plugin's own code.");
-            Console.WriteLine("  search [text] [--source rhythmverse] [--instrument drums] [--genre metal] [--author name]");
+            Console.WriteLine("  search [text] [--source rhythmverse|encore] [--instrument drums] [--genre metal] [--author name]");
             Console.WriteLine("         [--filter key=value] [--sort newest|downloads|title|artist|charter|length|year] [--asc|--desc] [--page N] [--records N]");
             Console.WriteLine("         [--save file.json] [--no-cache]");
-            Console.WriteLine("  download [text] [search options] --pick N | --id FILE_ID  [--to folder]");
+            Console.WriteLine("  download [text] [search options] --pick N | --id FILE_ID  [--to folder] [--no-video]");
             Console.WriteLine("         (default folder: ~/YARG Songs/Downloads)");
             Console.WriteLine("  preview \"Artist\" \"Title\" | preview --search text [--count N]   Deezer 30-second previews");
             Console.WriteLine("  dictionary [--save file.json]   Rhythmverse's filter labels");

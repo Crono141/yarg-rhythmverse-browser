@@ -59,7 +59,7 @@ namespace YargSongBrowser.UI.Library
         private TMP_InputField _searchField;
         private GameObject _searchFocusBorder;
         private Image _searchFocusBackground;
-        private TextMeshProUGUI _sortHeaderText, _songCountText;
+        private TextMeshProUGUI _sortHeaderText, _songCountText, _subHeader;
         private LayoutElement _helpBarSpacer;
         private string _pendingParts;
         private NavigationScheme _scheme;
@@ -71,7 +71,9 @@ namespace YargSongBrowser.UI.Library
         private bool _ready;
 
         private static BrowserServices Services => BrowserServices.Instance;
-        private static BrowseResults Results => Services.Results;
+        private static StoreResults Results => Services.Results;
+        /// <summary>The list whose sort and paging the header describes: the browsed store's, or the first store's in a search.</summary>
+        private static BrowseResults Lead => Results.Active.Count > 0 ? Results.Active[0] : null;
 
         // ------------------------------------------------------------ creation
 
@@ -181,7 +183,8 @@ namespace YargSongBrowser.UI.Library
             foreach (var localize in go.GetComponentsInChildren<LocalizeText>(true)) DestroyImmediate(localize);
 
             // Header: "SONG BROWSER" under the source's name, where the library has "MUSIC LIBRARY" under "QUICKPLAY".
-            if (subHeader != null) subHeader.text = Services.Source.Name;
+            page._subHeader = subHeader;
+            if (subHeader != null) subHeader.text = Services.BrowseStore.Name;
             var title = subHeader != null ? subHeader.transform.parent.Find("Header")?.GetComponent<TextMeshProUGUI>() : null;
             if (title != null) title.text = "Song Browser";
             var back = go.GetComponentsInChildren<Button>(true).FirstOrDefault(b => b.name == "Button" && b.transform.parent.name == "Header");
@@ -199,7 +202,7 @@ namespace YargSongBrowser.UI.Library
             field.onDeselect = new TMP_InputField.SelectionEvent();
             field.text = "";
             field.onEndEdit.AddListener(page.OnSearchEdited);
-            if (field.placeholder is TMP_Text placeholder) placeholder.text = "Search " + Services.Source.Name + "...";
+            if (field.placeholder is TMP_Text placeholder) placeholder.text = "Search all stores...";
 
             page.WireSortBar(sortHeader); // after the stale clicks above are cleared
             page._ready = true;
@@ -326,19 +329,25 @@ namespace YargSongBrowser.UI.Library
         {
             var list = new List<ViewType>();
             if (!_ready) return list;
-            var sort = Results.Query?.Sort ?? Plugin.BrowseSort.Value;
-            string section = null;
-            foreach (var song in Results.Visible)
+            // A search lists each store in its own section, each with its own "More songs..." row (Crono141, 2026-12-20).
+            bool stores = Results.Active.Count > 1;
+            foreach (var results in Results.Active)
             {
-                string next = Sections.For(song, sort);
-                if (next != null && !Sections.Same(next, section))
+                if (stores) list.Add(new SectionRowType(StoreHeader(results), store: true));
+                var sort = results.Query?.Sort ?? Plugin.BrowseSort.Value;
+                string section = null;
+                foreach (var song in results.Visible)
                 {
-                    list.Add(new SectionRowType(next));
-                    section = next;
+                    string next = Sections.For(song, sort);
+                    if (next != null && !Sections.Same(next, section))
+                    {
+                        list.Add(new SectionRowType(next));
+                        section = next;
+                    }
+                    list.Add(new SongRowType(this, song));
                 }
-                list.Add(new SongRowType(this, song));
+                list.Add(new MoreRowType(this, results));
             }
-            list.Add(new MoreRowType(this));
             return list;
         }
 
@@ -382,17 +391,27 @@ namespace YargSongBrowser.UI.Library
         {
             base.OnSelectedIndexChanged();
             UpdateSidebar();
-            // Coming near the end of what's loaded asks for the next page (one at a time, never more).
-            if (ViewList != null && SelectedIndex >= ViewList.Count - LoadAheadRows && Results.HasMore && !Results.Loading)
-                _ = Results.LoadMoreAsync();
+            // Coming near the end of a store's section asks that store for its next page (one at a time, never more).
+            if (ViewList == null) return;
+            for (int i = Math.Max(0, SelectedIndex); i < ViewList.Count && i <= SelectedIndex + LoadAheadRows; i++)
+            {
+                if (ViewList[i] is MoreRowType more && more.Results.HasMore && !more.Results.Loading)
+                {
+                    _ = more.Results.LoadMoreAsync();
+                    break;
+                }
+            }
         }
 
         private void UpdateHeader()
         {
-            var sort = Results.Query?.Sort ?? Plugin.BrowseSort.Value;
+            var query = Lead?.Query;
+            var sort = query?.Sort ?? Plugin.BrowseSort.Value;
             string sortName = BrowseOptions.Sorts[BrowseOptions.SortIndex(sort)].Label.ToUpperInvariant();
-            if (Plugin.BrowseReverse.Value)
-                sortName += "  " + BrowseOptions.Direction(sort, Results.Query?.IsDescending ?? !SongSorts.DefaultDescending(sort)).ToUpperInvariant();
+            if (query != null && query.IsDescending != SongSorts.DefaultDescending(sort))
+                sortName += "  " + BrowseOptions.Direction(sort, query.IsDescending).ToUpperInvariant();
+            string store = Results.Searching ? "All Stores" : Services.BrowseStore.Name;
+            if (_subHeader != null && _subHeader.text != store) _subHeader.text = store;
             string parts = BrowseOptions.PartsLabel(Plugin.BrowseParts.Value);
             // Links make each half clickable with the mouse (HeaderLinks): the sort opens Sort By, the parts the selector.
             string text = "<link=\"sort\">" + TextColorer.StyleString("SORTED BY ", MenuData.Colors.HeaderTertiary, 600)
@@ -503,14 +522,28 @@ namespace YargSongBrowser.UI.Library
             return $"{con}<color={color}><size=80%>{text}</size></color>";
         }
 
-        public string MoreRowText()
+        public string MoreRowText(BrowseResults results)
         {
-            if (Results.Loading) return "Loading...";
-            if (Results.Error != null) return SongRow.Escape(Results.Error) + "  (Confirm to try again)";
-            if (Results.HasMore) return "More songs...";
-            if (Results.Visible.Count == 0)
-                return Results.HiddenCount > 0 ? "Only Rock Band CONs found; they're hidden (More Options)." : "No songs found.";
-            return "End of results";
+            string store = Results.Active.Count > 1 ? " on " + results.Source?.Name : "";
+            if (results.Loading) return "Loading...";
+            if (results.Error != null) return SongRow.Escape(results.Error) + "  (Confirm to try again)";
+            if (results.HasMore) return "More songs" + store + "...";
+            if (results.Visible.Count == 0)
+                return results.HiddenCount > 0 ? "Only Rock Band CONs found; they're hidden (More Options)." : "No songs found" + store + ".";
+            return "End of results" + store;
+        }
+
+        /// <summary>A store's section header in a search: "RHYTHMVERSE · 253 SONGS".</summary>
+        private static string StoreHeader(BrowseResults results)
+        {
+            string name = results.Source?.Name ?? "";
+            if (!results.Started || (results.Loading && results.Visible.Count == 0)) return name;
+            long total = results.TotalFiltered;
+            string header = $"{name}  ·  {total:N0} {(total == 1 ? "song" : "songs")}";
+            // Encore has no downloads or thanks to sort by: its songs then keep its own order, best match first.
+            var sort = results.Query?.Sort ?? SongSort.Newest;
+            if (results.Visible.Count > 0 && results.Visible.All(s => SongOrder.Missing(s, sort))) header += "  ·  best match first";
+            return header;
         }
 
         public void OnRowClicked(SongRowType row)
@@ -519,10 +552,10 @@ namespace YargSongBrowser.UI.Library
             else SetIndexTo(v => v == row);
         }
 
-        public void OnMoreClicked()
+        public void OnMoreClicked(BrowseResults results)
         {
-            if (Results.Error != null) _ = Results.RetryAsync();
-            else if (Results.HasMore) _ = Results.LoadMoreAsync();
+            if (results.Error != null) _ = results.RetryAsync();
+            else if (results.HasMore) _ = results.LoadMoreAsync();
         }
 
         private void ConfirmSelected() => CurrentSelection?.PrimaryButtonClick();
@@ -604,11 +637,11 @@ namespace YargSongBrowser.UI.Library
                 return;
             }
             _lastSearchText = text;
-            // Most Thanked only works on a search; leaving the search goes back to Most Downloaded.
-            if (!BrowseOptions.SortAvailable(Plugin.BrowseSort.Value, text.Length > 0)) Plugin.BrowseSort.Value = SongSort.MostDownloaded;
-            var query = BrowseOptions.Query(text, Plugin.BrowseSort.Value, Plugin.BrowseParts.Value, BrowseOptions.PageSizeFor(text, PageSize),
-                Plugin.BrowseReverse.Value);
-            _ = Results.SearchAsync(Services.Source, query);
+            // A sort the store can't browse by (Most Thanked anywhere, all but Date Added on Chorus Encore) is used as
+            // the nearest it can do, and stays chosen for the next search.
+            _ = Results.Start(text, Services.BrowseStore, Services.Sources.All, store =>
+                BrowseOptions.Query(text, Plugin.BrowseSort.Value, Plugin.BrowseParts.Value, BrowseOptions.PageSizeFor(text, PageSize),
+                    Plugin.BrowseReverse.Value, store));
         }
 
         private void OnSearchEdited(string text)
@@ -641,13 +674,20 @@ namespace YargSongBrowser.UI.Library
 
         private void OpenSortPopup() => _popup.Show("Sort By...", () =>
         {
+            bool searching = _lastSearchText.Length > 0;
+            var store = Services.BrowseStore;
+            var sort = BrowseOptions.EffectiveSort(Plugin.BrowseSort.Value, searching, store);
             var items = BrowseOptions.Sorts
-                .Where(s => BrowseOptions.SortAvailable(s.Sort, _lastSearchText.Length > 0))
-                .Select(s => new BrowserPopup.Item(s.Label, () => { Plugin.BrowseSort.Value = s.Sort; Search(); }, s.Sort == Plugin.BrowseSort.Value))
+                .Where(s => BrowseOptions.SortAvailable(s.Sort, searching, store))
+                .Select(s => new BrowserPopup.Item(s.Label, () => { Plugin.BrowseSort.Value = s.Sort; Search(); }, s.Sort == sort))
                 .ToList();
-            var sort = Plugin.BrowseSort.Value;
-            bool descending = SongSorts.DefaultDescending(sort) != Plugin.BrowseReverse.Value;
-            items.Add(new BrowserPopup.Item($"Reverse Order (now {BrowseOptions.Direction(sort, descending)})", ToggleReverse));
+            if (BrowseOptions.ReverseAvailable(sort, searching, store))
+            {
+                bool descending = SongSorts.DefaultDescending(sort) != Plugin.BrowseReverse.Value;
+                items.Add(new BrowserPopup.Item($"Reverse Order (now {BrowseOptions.Direction(sort, descending)})", ToggleReverse));
+            }
+            if (!searching && !store.CanBrowseBy(SongSort.Title, false))
+                items.Add(new BrowserPopup.Item($"{store.Name} lists its newest songs only. Search to sort.", () => { }, close: false));
             return items;
         });
 
@@ -720,6 +760,16 @@ namespace YargSongBrowser.UI.Library
 
         private void OpenMoreOptions() => _popup.Show("More Options", MoreOptionItems);
 
+        /// <summary>Browse Store: the store listed when there's no search text. Searches always ask every store.</summary>
+        private void OpenStorePopup() => _popup.Show("Browse Store", () => Services.Sources.All
+            .Select(s => new BrowserPopup.Item(s.Name, () =>
+            {
+                if (Plugin.BrowseStore.Value == s.Id) return;
+                Plugin.BrowseStore.Value = s.Id;
+                if (_lastSearchText.Length == 0) Search();
+            }, s.Id == Services.BrowseStore.Id))
+            .ToList());
+
         private static System.Collections.IEnumerator NextFrame(Action action)
         {
             yield return null;
@@ -736,9 +786,11 @@ namespace YargSongBrowser.UI.Library
                 if (action == RowAction.Busy && item != null)
                     items.Add(new BrowserPopup.Item("Cancel Download", () => Services.Queue?.Cancel(item)));
                 if (song.DetailUrl.Length > 0)
-                    items.Add(new BrowserPopup.Item($"Open Song Page on {Services.Source.Name}", () => Application.OpenURL(song.DetailUrl)));
+                    items.Add(new BrowserPopup.Item($"Open Song Page on {Services.Sources.Get(song.Source)?.Name ?? song.Source}",
+                        () => Application.OpenURL(song.DetailUrl)));
             }
 
+            items.Add(new BrowserPopup.Item("Browse Store: " + Services.BrowseStore.Name, OpenStorePopup, close: false));
             items.Add(new BrowserPopup.Item("Parts: " + BrowseOptions.PartsLabel(Plugin.BrowseParts.Value), OpenPartsPopup, close: false));
             items.Add(new BrowserPopup.Item("Song Previews: " + (Plugin.Previews.Value ? "On" : "Off"), () =>
             {
@@ -750,6 +802,13 @@ namespace YargSongBrowser.UI.Library
             {
                 Plugin.HideInLibrary.Value = !Plugin.HideInLibrary.Value;
                 Results.Refilter();
+            }, close: false));
+            items.Add(new BrowserPopup.Item("Download Video Backgrounds: " + (Plugin.VideoBackgrounds.Value ? "On" : "Off"), () =>
+            {
+                Plugin.VideoBackgrounds.Value = !Plugin.VideoBackgrounds.Value;
+                Notify.Info(Plugin.VideoBackgrounds.Value
+                    ? "Chorus Encore charts download with their video backgrounds."
+                    : "Chorus Encore charts download without their video backgrounds (much smaller).");
             }, close: false));
             items.Add(new BrowserPopup.Item("Hide Rock Band CONs: " + (Plugin.HideCons.Value ? "On" : "Off"), () =>
             {

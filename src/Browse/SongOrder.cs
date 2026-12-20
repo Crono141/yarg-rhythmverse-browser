@@ -64,7 +64,8 @@ namespace YargSongBrowser.Browse
             return c;
         }
 
-        private static bool Missing(SongFile song, SongSort sort) => sort switch
+        /// <summary>The song has nothing to sort by for this sort (no artist, no downloads...): such songs go last.</summary>
+        public static bool Missing(SongFile song, SongSort sort) => sort switch
         {
             SongSort.Title => string.IsNullOrWhiteSpace(song.Title),
             SongSort.Artist => string.IsNullOrWhiteSpace(song.Artist),

@@ -152,7 +152,8 @@ namespace YargSongBrowser.Browse
             }
 
             TotalFiltered = page.TotalFiltered;
-            HasMore = page.HasMore && page.Songs.Count > 0;
+            // A store may leave charts out of a page (Encore without a chosen part): paging goes on while it returned any.
+            HasMore = page.HasMore && Math.Max(page.Returned, page.Songs.Count) > 0;
             foreach (var song in page.Songs)
                 if (_keys.Add(song.Key)) _loaded.Add(song);
             if (page.Songs.Count > 0) _frontier = page.Songs[page.Songs.Count - 1];

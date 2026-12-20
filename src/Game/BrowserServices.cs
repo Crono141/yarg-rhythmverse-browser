@@ -6,6 +6,7 @@ using System.Threading.Tasks;
 using YargSongBrowser.Browse;
 using YargSongBrowser.Downloads;
 using YargSongBrowser.Sources;
+using YargSongBrowser.Sources.Encore;
 using YargSongBrowser.Sources.Rhythmverse;
 
 namespace YargSongBrowser.Game
@@ -23,10 +24,13 @@ namespace YargSongBrowser.Game
         /// <summary>Null until the Song Browser page first needs it.</summary>
         public static BrowserServices Existing => _instance;
 
+        /// <summary>Every store, in the order they're listed and searched: Rhythmverse, then Chorus Encore.</summary>
         public readonly SourceRegistry Sources;
-        /// <summary>The source searches go to. One for now.</summary>
-        public readonly ISongSource Source;
-        public readonly BrowseResults Results = new BrowseResults();
+        /// <summary>What the page lists: the browsed store, or a section per store for a search.</summary>
+        public readonly StoreResults Results = new StoreResults();
+
+        /// <summary>The store the player browses (More Options), Rhythmverse if the setting names none.</summary>
+        public ISongSource BrowseStore => Sources.Get(Plugin.BrowseStore.Value) ?? Sources.All[0];
         /// <summary>30-second previews (Deezer), sharing the response cache.</summary>
         public readonly Previews.DeezerPreviews Previews;
 
@@ -88,9 +92,9 @@ namespace YargSongBrowser.Game
         {
             var cache = new ResponseCache(Path.Combine(BepInEx.Paths.CachePath, "YargSongBrowser"));
             var rhythmverse = new RhythmverseSource(cache);
+            var encore = new EncoreSource(cache, wantVideo: () => Plugin.VideoBackgrounds.Value);
             Previews = new Previews.DeezerPreviews(cache);
-            Sources = new SourceRegistry(rhythmverse);
-            Source = rhythmverse;
+            Sources = new SourceRegistry(rhythmverse, encore);
         }
 
         /// <summary>Downloads queued, running or installing.</summary>

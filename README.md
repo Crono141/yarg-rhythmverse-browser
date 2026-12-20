@@ -1,24 +1,25 @@
 # YARG Song Browser
 
-A BepInEx 5 plugin for [YARG](https://github.com/YARC-Official/YARG) that adds a **Song Browser** to YARG's main menu: browse, search, preview and download songs from song sites without leaving the game, then play them straight away. It works with a guitar, drums, a gamepad, a mouse or a keyboard. [Rhythmverse](https://rhythmverse.co) is the first song site; the plugin is built so others (such as Chorus Encore) can be added later.
+A BepInEx 5 plugin for [YARG](https://github.com/YARC-Official/YARG) that adds a **Song Browser** to YARG's main menu: browse, search, preview and download songs from song sites without leaving the game, then play them straight away. It works with a guitar, drums, a gamepad, a mouse or a keyboard. Two stores: [Rhythmverse](https://rhythmverse.co) and [Chorus Encore](https://www.enchor.us).
 
-**Status: 1.0.0, feature complete (2026-12-20). Needs nightly YARG** (tested on b4509). The repository is private for now.
+**Status: 1.1.0 (2026-12-20). Needs nightly YARG** (tested on b4509). The repository is private for now.
 
 ## What it does
 
+- **Two stores.** Browsing lists one store, picked under More Options (Browse Store: Rhythmverse or Chorus Encore). A search asks both and lists each in its own section ("RHYTHMVERSE · 253 SONGS", then "CHORUS ENCORE · 151 SONGS"), each loading more as you scroll through it. (YARG Charts, the third site in the plan, lists Rhythmverse's own songs, so searching Rhythmverse covers it: docs/ENCORE.md.)
 - **A page that looks and works like YARG's music library.** The main menu's **Song Browser** entry opens a copy of the music library page: the search bar, the "SORTED BY …" header, the song list with section headers, and the sidebar with album art, source, charter, album, genre, year, length, content rating and the instrument difficulty rings, all filled in before you download.
-- **Sort** (Blue) by Song, Artist, Charter, Duration, Year, Date Added or Most Downloaded (and Most Thanked while searching), either way round. Clicking the sort header or the parts label with a mouse opens the same menus; the arrows reverse the order.
+- **Sort** (Blue) by Song, Artist, Charter, Duration, Year, Date Added or Most Downloaded (and Most Thanked while searching), either way round. Browsing Chorus Encore lists its newest charts only (it has no other order); search to sort its songs. Clicking the sort header or the parts label with a mouse opens the same menus; the arrows reverse the order.
 - **Filter by parts** (hold Blue): Full Band (guitar, bass, drums, vocals) by default; tick any mix of parts. Yellow toggles keys.
 - **Search** by artist or title, with YARG's search bar (and the [on-screen keyboard plugin](https://github.com/Crono141/yarg-onscreen-keyboard) on a controller).
 - **30-second previews**: resting on a song plays its preview from Deezer, like the music library's own previews. Can be turned off.
-- **One-button downloads** (Green, "Download Song") from Rhythmverse's own files and from Google Drive and Dropbox links (files and folders). Two downloads run at a time; the row shows progress, then "In Library".
+- **One-button downloads** (Green, "Download Song") from Rhythmverse's own files, Google Drive and Dropbox links (files and folders), and Chorus Encore's `.sng` files, with their video backgrounds (or without: More Options). Two downloads run at a time; the row shows progress, then "In Library".
 - **Play without a rescan.** A downloaded song appears in the music library straight away. A newer version of a song replaces the old one in the library. A song YARG can't play says so ("Can't Play") with YARG's reason.
 - **Knows your library.** Songs you already have are marked ("In Library", or "Other Chart in Library" for a different chart of the same song), or hidden if you choose.
 - **Hides what it can't download**: official DLC whose link only leads to a store, and (optionally) Rock Band CON files.
-- **Settings** under Orange (More Options): previews, hide songs in your library, hide Rock Band CONs, and the download folder (picked in game). Downloads go to `~/YARG Songs/Downloads` (Linux) or `Documents\YARG Songs\Downloads` (Windows) unless you change it.
-- **Polite to the song site**: it only asks Rhythmverse for what you look at (one page at a time, the next page when you scroll near the end), with one list request and two downloads at a time, and caches answers and album art.
+- **Settings** under Orange (More Options): the store to browse, previews, video backgrounds, hide songs in your library, hide Rock Band CONs, and the download folder (picked in game). Downloads go to `~/YARG Songs/Downloads` (Linux) or `Documents\YARG Songs\Downloads` (Windows) unless you change it.
+- **Polite to the song sites**: it only asks a store for what you look at (one page at a time, the next page when you scroll near the end of its list), with one list request per store and two downloads at a time, and caches answers and album art.
 
-Song charts are the work of their authors: each song shows its charter, and More Options opens the song's page on Rhythmverse.
+Song charts are the work of their authors: each song shows its charter, and More Options opens a Rhythmverse song's page there.
 
 ## Install
 
@@ -95,7 +96,7 @@ The log is `BepInEx/LogOutput.log` in the YARG folder (rewritten at every start)
 
 | YARG | Hook audit (offline) | In game |
 |---|---|---|
-| b4509 (nightly) | 118/118 | Crono141, through 0.6.2; 0.7.x and 1.0.0 (no-rescan downloads, installers) not yet |
+| b4509 (nightly) | 118/118 | Crono141, through 0.6.2; 0.7.x to 1.1.0 (no-rescan downloads, installers, Chorus Encore) not yet |
 | v0.15.0 (stable) | builds; the Song Browser page is nightly-only | no |
 
 ## Build
@@ -138,13 +139,17 @@ dotnet run --project tools/SongQuery -- search "Iron Maiden" --instrument drums
 dotnet run --project tools/SongQuery -- download "Iron Maiden" --instrument drums --pick 3
 ```
 
+```bash
+dotnet run --project tools/SongQuery -- search "Iron Maiden" --source encore
+```
+
 ## Layout
 
 - `src/Plugin.cs`: BepInEx entry point, config and startup checks.
 - `src/UI/Library/`: the Song Browser page, a clone of YARG's music library page driven by the plugin (list, sidebar, popups); `src/UI/MenuEntry.cs`: its main-menu entry. `src/Browse/`: the result list (paging, ranking, hiding CONs) and row text, without Unity, tested in `tests/`.
 - `src/Game/BrowserServices.cs`: the source, results and download queue, kept for the whole session.
 - `src/Game/`: everything that touches YARG. `HookTargets.cs` lists every YARG internal used; `HookChecker.cs` checks them; `YargProbe.cs` reads YARG's public state.
-- `src/Sources/`: song sources behind one interface (`ISongSource`: search and download), the shared models and the disk cache. `src/Sources/Rhythmverse/`: the Rhythmverse source (its website API client, parser, dictionary and downloader). `src/Downloads/`: the download queue, installer, installed-songs index and the CON external-processing hook (`IConConverter`, loaded from the colocated `RbCon2Yarg.dll` - docs/LIBRARY.md), the same for every source. None of these reference Unity or YARG; all are tested in `tests/`.
+- `src/Sources/`: song sources behind one interface (`ISongSource`: search and download), the shared models and the disk cache. `src/Sources/Rhythmverse/`: the Rhythmverse source (its website API client, parser, dictionary and downloader). `src/Sources/Encore/`: the Chorus Encore source (docs/ENCORE.md). `src/Downloads/`: the download queue, installer, installed-songs index and the CON external-processing hook (`IConConverter`, loaded from the colocated `RbCon2Yarg.dll` - docs/LIBRARY.md), the same for every source. None of these reference Unity or YARG; all are tested in `tests/`.
 - `tools/HookAudit/`: the offline hook check. `tools/RefCheck/`: checks a built DLL binds to another YARG install. `tools/SongQuery/`: searches and downloads from a terminal, through the plugin's own code.
 - `installer/`: the Windows (`install.ps1`, run by the `.bat`) and Linux (`install.sh`) installers, and `package.sh`, which builds the release zip.
 - `docs/HOOKS.md`: YARG's hook points and how they differ between versions. `docs/INSTALL.md`: installing by hand. `docs/UI.md`: the page and its controls.
@@ -160,7 +165,7 @@ dotnet run --project tools/SongQuery -- download "Iron Maiden" --instrument drum
 - [YARGLE](https://github.com/djrobson5/YARGLE) by djrobson5 (MIT): the Rhythmverse source's response parsing is adapted from it; also the reference for downloads, duplicates and CON reading.
 - [LemmeGetThatSong](https://github.com/shawkin6cbu/LemmeGetThatSong) (MIT): container detection by magic bytes, CON unpacking, Rhythmverse and Encore search.
 - [YASS](https://github.com/DevPrice/YASS) by DevPrice (Unlicense): reading `songcache.bin` and YARG's data paths.
-- [Bridge](https://github.com/Geomitron/Bridge) by Geomitron (GPL-3.0): reference only, for the Chorus Encore API.
+- [Chorus Encore](https://www.enchor.us) and its chart authors: the second store. Its search API was read from its own website; no code was copied.
 - [yarg-browser](https://github.com/pboutin/yarg-browser) by pboutin (no license): reference only, for request shapes.
 - [Rhythmverse](https://rhythmverse.co) and its chart authors, whose work this browses. The browser shows each song's charter and opens its Rhythmverse page.
 - [Deezer](https://www.deezer.com): the 30-second previews, from its public search API.

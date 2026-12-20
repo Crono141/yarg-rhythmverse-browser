@@ -27,8 +27,9 @@ cp THIRD_PARTY_NOTICES.md "$dir/THIRD_PARTY_NOTICES.txt"
 cat > "$dir/README.txt" <<TXT
 YARG Song Browser $version
 
-Browse and download songs from Rhythmverse inside YARG: search, sort and filter, hear a 30-second
-preview, download with one button, and play the song right away without a library rescan.
+Browse and download songs from Rhythmverse and Chorus Encore inside YARG: search both stores at once,
+sort and filter, hear a 30-second preview, download with one button, and play the song right away
+without a library rescan. Pick the store to browse under More Options (Orange).
 Needs a nightly YARG from the YARC Launcher (the Song Browser page is built for nightly).
 
 WINDOWS

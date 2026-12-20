@@ -1,5 +1,7 @@
 # Song Browser UI
 
+**Stores (1.1.0, Crono141, 2026-12-20):** browsing lists one store, picked in More Options → Browse Store (config `[Browse] Store`). A search asks every store; the list then has one section per store, headed "RHYTHMVERSE · 253 SONGS", each with its own "More songs on …" row, and each loads its next page when the selection comes near that row. Sorting a search works the same in every section (the browser sorts); browsing Chorus Encore can only list its newest charts, so Sort By offers Date Added only there. Details: docs/ENCORE.md.
+
 **Built in 0.4.0** (2026-12-19): the page is now a clone of the music library page; details in docs/HOOKS.md ("The Song Browser page").
 
 Crono141, 2026-12-19, after using 0.2.0 (the Profiles-page layout): the browser should look and work like YARG's **music library**, not the Profiles page.

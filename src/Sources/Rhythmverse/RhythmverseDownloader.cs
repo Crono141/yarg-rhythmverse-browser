@@ -61,66 +61,8 @@ namespace YargSongBrowser.Sources.Rhythmverse
             return RhythmverseParser.Absolutize(match.Groups[1].Value.Replace("\\/", "/"));
         }
 
-        /// <returns>False if the answer was a web page rather than a file.</returns>
-        private async Task<bool> TryFetchAsync(string url, string referer, string destination, IProgress<(long, long?)> progress, CancellationToken cancel)
-        {
-            using (var request = new HttpRequestMessage(HttpMethod.Get, url))
-            {
-                if (!string.IsNullOrEmpty(referer)) request.Headers.Referrer = new Uri(referer);
-                using (var response = await _http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, cancel).ConfigureAwait(false))
-                {
-                    if (!response.IsSuccessStatusCode)
-                        throw new IOException($"Rhythmverse answered HTTP {(int) response.StatusCode} {response.ReasonPhrase}.");
-                    string type = response.Content.Headers.ContentType?.MediaType ?? "";
-                    if (type.StartsWith("text/html", StringComparison.OrdinalIgnoreCase)) return false;
-
-                    long? total = response.Content.Headers.ContentLength;
-                    string part = destination + ".part";
-                    using (var input = await response.Content.ReadAsStreamAsync().ConfigureAwait(false))
-                    using (var output = File.Create(part))
-                    {
-                        var buffer = new byte[81920];
-                        long bytes = 0;
-                        var lastReport = DateTime.MinValue;
-                        while (true)
-                        {
-                            int read = await ReadWithStallCheckAsync(input, buffer, cancel).ConfigureAwait(false);
-                            if (read == 0) break;
-                            await output.WriteAsync(buffer, 0, read, cancel).ConfigureAwait(false);
-                            bytes += read;
-                            if ((DateTime.UtcNow - lastReport).TotalMilliseconds >= 100)
-                            {
-                                lastReport = DateTime.UtcNow;
-                                progress?.Report((bytes, total));
-                            }
-                        }
-                        progress?.Report((bytes, total));
-                        if (total.HasValue && bytes != total.Value)
-                            throw new IOException($"The download stopped early ({bytes} of {total.Value} bytes).");
-                    }
-                    if (File.Exists(destination)) File.Delete(destination);
-                    File.Move(part, destination);
-                    return true;
-                }
-            }
-        }
-
-        /// <summary>A read that gives up when no data arrives for 60 seconds, so a dead connection doesn't hang forever.</summary>
-        private static async Task<int> ReadWithStallCheckAsync(Stream input, byte[] buffer, CancellationToken cancel)
-        {
-            using (var stall = CancellationTokenSource.CreateLinkedTokenSource(cancel))
-            {
-                stall.CancelAfter(TimeSpan.FromSeconds(60));
-                try
-                {
-                    return await input.ReadAsync(buffer, 0, buffer.Length, stall.Token).ConfigureAwait(false);
-                }
-                catch (OperationCanceledException) when (!cancel.IsCancellationRequested)
-                {
-                    throw new IOException("The download stalled (no data for a minute).");
-                }
-            }
-        }
+        private Task<bool> TryFetchAsync(string url, string referer, string destination, IProgress<(long, long?)> progress, CancellationToken cancel) =>
+            FileFetch.TryFetchAsync(_http, url, referer, destination, progress, "Rhythmverse", cancel);
 
         public void Dispose()
         {

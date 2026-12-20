@@ -206,6 +206,11 @@ namespace YargSongBrowser.Downloads
                 item.Error = e.Message;
                 Set(item, DownloadState.Failed);
             }
+            catch (ObjectDisposedException) when (item.State == DownloadState.Installed)
+            {
+                // The queue was disposed as the finished download handed back its slot (the listener moved on at once):
+                // the song is installed, and stays so.
+            }
             catch (Exception e)
             {
                 // Anything unexpected still ends the item, so it never sits in "Queued" or "Downloading" forever.

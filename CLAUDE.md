@@ -1,6 +1,6 @@
 # YARG Song Browser
 
-BepInEx 5 plugin (`netstandard2.1`) that adds a song browser to YARG's menus: search song sites (Rhythmverse first; Chorus Encore and others later) and download into YARG's library. **Source-agnostic:** say "Rhythmverse" only for the website and its own code (`src/Sources/Rhythmverse/`), never in the plugin's names. **Nightly YARG is the main target**; keep stable building from the same DLL while that's cheap. The plan, phases and Rhythmverse API notes are in the handoff doc ("YARG Song Browser — Claude Code handoff"); `docs/HOOKS.md` has YARG's hook points, `docs/TEXT-INPUT.md` how the search box works with the separate keyboard plugin (Crono141/yarg-onscreen-keyboard), `docs/LIBRARY.md` downloads, scanning and CONs. Read them before writing UI or hook code.
+BepInEx 5 plugin (`netstandard2.1`) that adds a song browser to YARG's menus: search song sites (Rhythmverse and Chorus Encore; browse one store, search both) and download into YARG's library. **Source-agnostic:** say "Rhythmverse" only for the website and its own code (`src/Sources/Rhythmverse/`), never in the plugin's names. **Nightly YARG is the main target**; keep stable building from the same DLL while that's cheap. The plan, phases and Rhythmverse API notes are in the handoff doc ("YARG Song Browser — Claude Code handoff"); `docs/HOOKS.md` has YARG's hook points, `docs/TEXT-INPUT.md` how the search box works with the separate keyboard plugin (Crono141/yarg-onscreen-keyboard), `docs/LIBRARY.md` downloads, scanning and CONs. Read them before writing UI or hook code.
 
 ## Build and check
 
@@ -12,7 +12,7 @@ dotnet test tests                                                    # sources, 
 dotnet run --project tools/SongQuery -- search "Iron Maiden" --instrument drums
 ```
 
-- The cloud environment "YARG plugins" allows rhythmverse.co. Keep live calls to a handful (robots.txt disallows crawling); prefer the saved responses in `tests/fixtures/`. API notes: `docs/RHYTHMVERSE.md`.
+- The cloud environment "YARG plugins" allows rhythmverse.co and Chorus Encore (api.enchor.us, files.enchor.us). Keep live calls to a handful (robots.txt disallows crawling); prefer the saved responses in `tests/fixtures/`. API notes: `docs/RHYTHMVERSE.md`, `docs/ENCORE.md`.
 
 - The build compiles against an installed YARG's `YARG_Data/Managed`, never YARG's source. Never commit those DLLs; every reference is `Private="false"`.
 - `BepInExCoreDir` builds without `nuget.bepinex.dev` (point it at a `BepInEx/core` folder).

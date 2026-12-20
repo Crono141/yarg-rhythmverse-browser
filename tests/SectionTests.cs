@@ -72,8 +72,10 @@ namespace YargSongBrowser.Tests
             var songs = new[] { C("a", 3), C("b", null), C("c", 120), C("d", 15) };
             var ordered = songs.OrderBy(s => s, SongOrder.For(SongSort.MostThanked, true)).ToList();
             Assert.Equal(new[] { "c", "d", "a", "b" }, ordered.Select(s => s.FileId));
-            Assert.Equal(new[] { "100+ Thanks", "10+ Thanks", "1-9 Thanks", "No Thanks Yet" },
+            Assert.Equal(new[] { "100+ Thanks", "10+ Thanks", "1-9 Thanks", null },
                 ordered.Select(s => Sections.For(s, SongSort.MostThanked)));
+            Assert.Equal("No Thanks Yet", Sections.ThanksBand(0)); // counted, none yet
+            Assert.Null(Sections.DownloadBand(null)); // a store that doesn't count downloads (Chorus Encore): no header
         }
 
         [Fact]

@@ -78,6 +78,7 @@ namespace YargSongBrowser.Tests
                     Songs = { S("Nightwish", "Nemo"), S("Nightwish", "Dark Chest of Wonders", "EchoOfMystery"), S("Nightwish", "Bless the Child", "Other") },
                     Page = 1, Records = 25, TotalFiltered = 3,
                 });
+            public bool CanBrowseBy(SongSort sort, bool descending) => true;
             public System.Threading.Tasks.Task<byte[]> GetAlbumArtAsync(SongFile song, System.Threading.CancellationToken cancel = default) =>
                 System.Threading.Tasks.Task.FromResult<byte[]>(null);
             public System.Threading.Tasks.Task DownloadAsync(SongFile song, string destination, System.IProgress<(long Bytes, long? Total)> progress, System.Threading.CancellationToken cancel) =>

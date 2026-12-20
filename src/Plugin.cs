@@ -60,6 +60,12 @@ namespace YargSongBrowser
         /// <summary>Leave out songs the player's YARG library already has (any chart of them).</summary>
         internal static ConfigEntry<bool> HideInLibrary { get; private set; }
 
+        /// <summary>The store browsed when there's no search text: a source id ("rhythmverse", "encore").</summary>
+        internal static ConfigEntry<string> BrowseStore { get; private set; }
+
+        /// <summary>Download a chart's video background with it, where the store has both (Chorus Encore).</summary>
+        internal static ConfigEntry<bool> VideoBackgrounds { get; private set; }
+
         /// <summary>30-second previews of the selected song from Deezer.</summary>
         internal static ConfigEntry<bool> Previews { get; private set; }
 
@@ -72,6 +78,11 @@ namespace YargSongBrowser
 
             FolderSetting = Config.Bind("Downloads", "Folder", DownloadFolderRules.DefaultFolder(),
                 "Where downloaded songs go. Change it on the Song Browser page, which also adds it to YARG's song folders.");
+            VideoBackgrounds = Config.Bind("Downloads", "VideoBackgrounds", true,
+                "Download a chart's video background with it, where the store has a copy with and without (Chorus Encore). " +
+                "Off takes the much smaller copy without the video.");
+            BrowseStore = Config.Bind("Browse", "Store", "rhythmverse",
+                "The store listed when you browse (no search text): rhythmverse or encore. Searches ask every store.");
             BrowseParts = Config.Bind("Browse", "Parts", BrowseOptions.FullBand,
                 "The parts a song must all have charted, comma separated: guitar, bass, drums, vocals, keys, proguitar, probass, prokeys. Empty for any song.");
             BrowseSort = Config.Bind("Browse", "Sort", SongSort.MostDownloaded, "How results are ordered.");

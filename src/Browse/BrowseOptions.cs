@@ -102,12 +102,27 @@ namespace YargSongBrowser.Browse
             (SongSort.MostThanked, "Most Thanked"),
         };
 
-        /// <summary>Whether a sort can be offered: Most Thanked needs a search, whose whole result the browser loads.</summary>
-        public static bool SortAvailable(SongSort sort, bool searching) => sort != SongSort.MostThanked || searching;
+        /// <summary>
+        /// Whether a sort can be offered. A search is sorted by the browser, so anything goes. Browsing is paged in the
+        /// store's own order, so only what <paramref name="store"/> can do itself (Chorus Encore: newest only); Most
+        /// Thanked never, as no store sorts by it.
+        /// </summary>
+        public static bool SortAvailable(SongSort sort, bool searching, ISongSource store = null) =>
+            searching || (sort != SongSort.MostThanked && (store == null || store.CanBrowseBy(sort, SongSorts.DefaultDescending(sort))));
 
-        /// <summary>The sort to use: Most Thanked without a search falls back to Most Downloaded, the nearest the server can do.</summary>
-        public static SongSort EffectiveSort(SongSort sort, bool searching) =>
-            SortAvailable(sort, searching) ? sort : SongSort.MostDownloaded;
+        /// <summary>Whether Reverse Order can be offered: always for a search, while browsing only where the store can.</summary>
+        public static bool ReverseAvailable(SongSort sort, bool searching, ISongSource store = null) =>
+            searching || store == null || store.CanBrowseBy(sort, !SongSorts.DefaultDescending(sort));
+
+        /// <summary>
+        /// The sort to use: one the store can't browse by falls back to Most Downloaded, the nearest a server can do,
+        /// or to Date Added where even that isn't possible. The player's choice stays saved for the next search.
+        /// </summary>
+        public static SongSort EffectiveSort(SongSort sort, bool searching, ISongSource store = null)
+        {
+            if (SortAvailable(sort, searching, store)) return sort;
+            return SortAvailable(SongSort.MostDownloaded, searching, store) ? SongSort.MostDownloaded : SongSort.Newest;
+        }
 
         /// <summary>
         /// Results per request: a search asks for up to 100 at once (the source's maximum), so its whole result is
@@ -129,12 +144,14 @@ namespace YargSongBrowser.Browse
 
         /// <summary>A query for the current choices; text shorter than the source's minimum browses instead.</summary>
         /// <param name="reverse">Run the sort the other way from its usual direction (Z-A, longest first, oldest first...).</param>
-        public static SearchQuery Query(string text, SongSort sort, string partsConfig, int records, bool reverse = false)
+        /// <param name="store">The store asked, for what it can browse by; null assumes it can do every sort.</param>
+        public static SearchQuery Query(string text, SongSort sort, string partsConfig, int records, bool reverse = false, ISongSource store = null)
         {
             string trimmed = (text ?? "").Trim();
-            var effective = EffectiveSort(sort, trimmed.Length > 0);
+            bool searching = trimmed.Length > 0;
+            var effective = EffectiveSort(sort, searching, store);
             var query = new SearchQuery { Text = trimmed, Sort = effective, Records = records };
-            if (reverse) query.Descending = !SongSorts.DefaultDescending(effective);
+            if (reverse && ReverseAvailable(effective, searching, store)) query.Descending = !SongSorts.DefaultDescending(effective);
             ApplyParts(query, partsConfig);
             return query;
         }
