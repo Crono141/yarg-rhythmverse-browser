@@ -51,6 +51,9 @@ namespace YargSongBrowser.UI.Library
         protected override int ExtraListViewPadding => 15;
 
         private SidebarView _sidebar;
+        private StatsColumn _stats;
+        private static readonly AccessTools.FieldRef<ListMenu<ViewType, SongView>, List<SongView>> PooledRows =
+            AccessTools.FieldRefAccess<ListMenu<ViewType, SongView>, List<SongView>>("_viewObjects");
         private BrowserPopup _popup;
         private TMP_InputField _searchField;
         private GameObject _searchFocusBorder;
@@ -141,6 +144,7 @@ namespace YargSongBrowser.UI.Library
             page._searchFocusBackground = AccessTools.Field(searching.GetType(), "_focusBackground")?.GetValue(searching) as Image;
 
             page._sidebar = new SidebarView(sidebarComponent, page.DownloadSelected);
+            if (prefab is SongView rowPrefab) page._stats = new StatsColumn(rowPrefab);
 
             var popupObject = popupComponent.gameObject;
             var popup = popupObject.AddComponent<BrowserPopup>();
@@ -225,6 +229,21 @@ namespace YargSongBrowser.UI.Library
             _scheme = null;
             _sidebar?.Release();
             if (_popup != null && _popup.IsOpen) _popup.Close();
+        }
+
+        /// <summary>After YARG's list has placed its rows this frame: bring each row's thanks and downloads column up to date.</summary>
+        private void LateUpdate()
+        {
+            if (_stats == null) return;
+            try
+            {
+                _stats.Sync(PooledRows(this), CurrentSelection);
+            }
+            catch (Exception e)
+            {
+                Plugin.Log.LogWarning($"Thanks and downloads column off: {e.Message}");
+                _stats = null;
+            }
         }
 
         private void Update()

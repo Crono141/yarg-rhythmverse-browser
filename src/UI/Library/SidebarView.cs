@@ -121,20 +121,7 @@ namespace YargSongBrowser.UI.Library
             }
 
             SetText(_albumTitleContainer, _album, song.Album);
-            // The source row shows the chart's quality: on Rhythmverse the origin is nearly always "Custom/Unknown",
-            // and the library's info rows already fill the space above the rings. A known origin leads the line.
-            string quality = SongRow.Quality(song);
-            string others = SongRow.OtherCharts(song);
-            if (others.Length > 0) quality = quality.Length > 0 ? quality + " · " + others : others;
-            string origin = string.IsNullOrEmpty(song.Origin) ? "" : Icons.SourceName(song.Origin);
-            SetText(_sourceContainer, _source, origin.Length > 0 && quality.Length > 0 ? origin + " · " + quality : origin + quality);
-            if (_source != null)
-            {
-                // Long lines shrink and wrap inside the row, as the library does for long album names.
-                _source.enableAutoSizing = true;
-                _source.fontSizeMin = 12;
-                _source.textWrappingMode = TextWrappingModes.Normal;
-            }
+            SetText(_sourceContainer, _source, Icons.SourceName(song.Origin));
             SetText(_charterContainer, _charter, song.Charter);
 
             string genre = TitleCase(song.Genre), subgenre = TitleCase(song.Subgenre);

@@ -13,7 +13,7 @@
     <RootNamespace>YargSongBrowser</RootNamespace>
     <LangVersion>10.0</LangVersion>
     <Nullable>disable</Nullable>
-    <Version>0.4.3</Version>
+    <Version>0.4.4</Version>
 
     <PluginGuid>dev.yargsongbrowser</PluginGuid>
     <PluginName>YARG Song Browser</PluginName>
@@ -75,6 +75,7 @@
     <Reference Include="UnityEngine.UI" HintPath="$(YargManagedDir)/UnityEngine.UI.dll" Private="false" />
     <Reference Include="UnityEngine.UIModule" HintPath="$(YargManagedDir)/UnityEngine.UIModule.dll" Private="false" />
     <Reference Include="UnityEngine.ImageConversionModule" HintPath="$(YargManagedDir)/UnityEngine.ImageConversionModule.dll" Private="false" />
+    <Reference Include="UnityEngine.TextRenderingModule" HintPath="$(YargManagedDir)/UnityEngine.TextRenderingModule.dll" Private="false" />
     <Reference Include="Unity.TextMeshPro" HintPath="$(YargManagedDir)/Unity.TextMeshPro.dll" Private="false" />
     <Reference Include="Unity.InputSystem" HintPath="$(YargManagedDir)/Unity.InputSystem.dll" Private="false" />
     <Reference Include="UniTask" HintPath="$(YargManagedDir)/UniTask.dll" Private="false" />
