@@ -116,13 +116,25 @@ namespace YargSongBrowser.Browse
         public static int PageSizeFor(string text, int browsePageSize) =>
             string.IsNullOrWhiteSpace(text) ? browsePageSize : 100;
 
+        /// <summary>Which way a sort runs, in words for the header and the Sort By popup ("A-Z", "Longest First"...).</summary>
+        public static string Direction(SongSort sort, bool descending) => sort switch
+        {
+            SongSort.Title or SongSort.Artist or SongSort.Charter => descending ? "Z-A" : "A-Z",
+            SongSort.Length => descending ? "Longest First" : "Shortest First",
+            SongSort.ReleaseDate or SongSort.Newest => descending ? "Newest First" : "Oldest First",
+            _ => descending ? "Most First" : "Fewest First",
+        };
+
         public static int SortIndex(SongSort sort) => Math.Max(0, Sorts.ToList().FindIndex(s => s.Sort == sort));
 
         /// <summary>A query for the current choices; text shorter than the source's minimum browses instead.</summary>
-        public static SearchQuery Query(string text, SongSort sort, string partsConfig, int records)
+        /// <param name="reverse">Run the sort the other way from its usual direction (Z-A, longest first, oldest first...).</param>
+        public static SearchQuery Query(string text, SongSort sort, string partsConfig, int records, bool reverse = false)
         {
             string trimmed = (text ?? "").Trim();
-            var query = new SearchQuery { Text = trimmed, Sort = EffectiveSort(sort, trimmed.Length > 0), Records = records };
+            var effective = EffectiveSort(sort, trimmed.Length > 0);
+            var query = new SearchQuery { Text = trimmed, Sort = effective, Records = records };
+            if (reverse) query.Descending = !SongSorts.DefaultDescending(effective);
             ApplyParts(query, partsConfig);
             return query;
         }

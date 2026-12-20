@@ -190,6 +190,7 @@ namespace YargSongBrowser.UI.Library
             field.onEndEdit.AddListener(page.OnSearchEdited);
             if (field.placeholder is TMP_Text placeholder) placeholder.text = "Search " + Services.Source.Name + "...";
 
+            page.WireSortBar(sortHeader); // after the stale clicks above are cleared
             page._ready = true;
             return page;
         }
@@ -379,10 +380,13 @@ namespace YargSongBrowser.UI.Library
         {
             var sort = Results.Query?.Sort ?? Plugin.BrowseSort.Value;
             string sortName = BrowseOptions.Sorts[BrowseOptions.SortIndex(sort)].Label.ToUpperInvariant();
+            if (Plugin.BrowseReverse.Value)
+                sortName += "  " + BrowseOptions.Direction(sort, Results.Query?.IsDescending ?? !SongSorts.DefaultDescending(sort)).ToUpperInvariant();
             string parts = BrowseOptions.PartsLabel(Plugin.BrowseParts.Value);
-            string text = TextColorer.StyleString("SORTED BY ", MenuData.Colors.HeaderTertiary, 600)
-                          + TextColorer.StyleString(sortName, MenuData.Colors.HeaderSecondary, 600)
-                          + TextColorer.StyleString("   " + parts.ToUpperInvariant(), MenuData.Colors.HeaderTertiary, 500);
+            // Links make each half clickable with the mouse (HeaderLinks): the sort opens Sort By, the parts the selector.
+            string text = "<link=\"sort\">" + TextColorer.StyleString("SORTED BY ", MenuData.Colors.HeaderTertiary, 600)
+                          + TextColorer.StyleString(sortName, MenuData.Colors.HeaderSecondary, 600) + "</link>"
+                          + "   <link=\"parts\">" + TextColorer.StyleString(parts.ToUpperInvariant(), MenuData.Colors.HeaderTertiary, 500) + "</link>";
             if (_sortHeaderText != null && _sortHeaderText.text != text) _sortHeaderText.text = text;
 
             long total = Results.TotalFiltered;
@@ -579,7 +583,8 @@ namespace YargSongBrowser.UI.Library
             _lastSearchText = text;
             // Most Thanked only works on a search; leaving the search goes back to Most Downloaded.
             if (!BrowseOptions.SortAvailable(Plugin.BrowseSort.Value, text.Length > 0)) Plugin.BrowseSort.Value = SongSort.MostDownloaded;
-            var query = BrowseOptions.Query(text, Plugin.BrowseSort.Value, Plugin.BrowseParts.Value, BrowseOptions.PageSizeFor(text, PageSize));
+            var query = BrowseOptions.Query(text, Plugin.BrowseSort.Value, Plugin.BrowseParts.Value, BrowseOptions.PageSizeFor(text, PageSize),
+                Plugin.BrowseReverse.Value);
             _ = Results.SearchAsync(Services.Source, query);
         }
 
@@ -611,9 +616,55 @@ namespace YargSongBrowser.UI.Library
             Search();
         }
 
-        private void OpenSortPopup() => _popup.Show("Sort By...", () => BrowseOptions.Sorts
-            .Where(s => BrowseOptions.SortAvailable(s.Sort, _lastSearchText.Length > 0)).Select(s =>
-            new BrowserPopup.Item(s.Label, () => { Plugin.BrowseSort.Value = s.Sort; Search(); }, s.Sort == Plugin.BrowseSort.Value)).ToList());
+        private void OpenSortPopup() => _popup.Show("Sort By...", () =>
+        {
+            var items = BrowseOptions.Sorts
+                .Where(s => BrowseOptions.SortAvailable(s.Sort, _lastSearchText.Length > 0))
+                .Select(s => new BrowserPopup.Item(s.Label, () => { Plugin.BrowseSort.Value = s.Sort; Search(); }, s.Sort == Plugin.BrowseSort.Value))
+                .ToList();
+            var sort = Plugin.BrowseSort.Value;
+            bool descending = SongSorts.DefaultDescending(sort) != Plugin.BrowseReverse.Value;
+            items.Add(new BrowserPopup.Item($"Reverse Order (now {BrowseOptions.Direction(sort, descending)})", ToggleReverse));
+            return items;
+        });
+
+        /// <summary>The sort bar's arrows, or Reverse Order in Sort By: runs the sort the other way.</summary>
+        private void ToggleReverse()
+        {
+            Plugin.BrowseReverse.Value = !Plugin.BrowseReverse.Value;
+            Search();
+        }
+
+        /// <summary>
+        /// Mouse controls on the sort bar, as Crono141 asked: clicking "SORTED BY ..." opens Sort By, the parts label opens
+        /// the parts selector, the up/down arrows on the left reverse the order.
+        /// </summary>
+        private void WireSortBar(TextMeshProUGUI sortHeader)
+        {
+            if (sortHeader == null) return;
+            try
+            {
+                var links = sortHeader.gameObject.AddComponent<HeaderLinks>();
+                links.Text = sortHeader;
+                links.Clicked = id =>
+                {
+                    if (id == "parts") OpenPartsPopup();
+                    else OpenSortPopup();
+                };
+                sortHeader.raycastTarget = true;
+
+                // The arrows: the bar's icon (Status Subheader/Icon Background/Icon), whose click reverses the sort.
+                var bar = sortHeader.transform;
+                while (bar != null && bar.name != "Status Subheader") bar = bar.parent;
+                var arrows = bar != null ? bar.Find("Icon Background/Icon")?.GetComponent<Button>() : null;
+                if (arrows != null) arrows.onClick.AddListener(ToggleReverse);
+                else Plugin.Log.LogWarning("Sort bar arrows not found; reverse the order from Sort By instead.");
+            }
+            catch (Exception e)
+            {
+                Plugin.Log.LogWarning($"Sort bar mouse controls off: {e.Message}");
+            }
+        }
 
         /// <summary>
         /// Parts: each part toggles on or off (marked when on); Apply, or Back, searches with the new set. Nothing is

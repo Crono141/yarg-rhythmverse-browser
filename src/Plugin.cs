@@ -54,6 +54,7 @@ namespace YargSongBrowser
         /// <summary>The Song Browser's last choices, kept between sessions.</summary>
         internal static ConfigEntry<string> BrowseParts { get; private set; }
         internal static ConfigEntry<SongSort> BrowseSort { get; private set; }
+        internal static ConfigEntry<bool> BrowseReverse { get; private set; }
         internal static ConfigEntry<bool> HideCons { get; private set; }
 
         /// <summary>Leave out songs the player's YARG library already has (any chart of them).</summary>
@@ -74,6 +75,7 @@ namespace YargSongBrowser
             BrowseParts = Config.Bind("Browse", "Parts", BrowseOptions.FullBand,
                 "The parts a song must all have charted, comma separated: guitar, bass, drums, vocals, keys, proguitar, probass, prokeys. Empty for any song.");
             BrowseSort = Config.Bind("Browse", "Sort", SongSort.MostDownloaded, "How results are ordered.");
+            BrowseReverse = Config.Bind("Browse", "Reverse", false, "Run the sort the other way from its usual direction (Z-A, longest first...).");
             HideCons = Config.Bind("Browse", "HideRockBandCons", false,
                 "Leave Rock Band CON files out of the results. Their audio may be encrypted, which YARG can't play.");
             HideInLibrary = Config.Bind("Browse", "HideSongsInLibrary", false,

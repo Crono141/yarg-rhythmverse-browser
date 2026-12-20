@@ -74,6 +74,21 @@ namespace YargSongBrowser.Tests
         }
 
         [Fact]
+        public void ReversingRunsEachSortTheOtherWay()
+        {
+            var artistZA = BrowseOptions.Query("", SongSort.Artist, "", 25, reverse: true);
+            Assert.True(artistZA.IsDescending);
+            Assert.Contains(RhythmverseClient.BuildForm(artistZA), p => p.Key == "sort[0][sort_order]" && p.Value == "DESC");
+            Assert.False(BrowseOptions.Query("", SongSort.MostDownloaded, "", 25, reverse: true).IsDescending);
+            Assert.Null(BrowseOptions.Query("", SongSort.Artist, "", 25).Descending);
+
+            Assert.Equal("Z-A", BrowseOptions.Direction(SongSort.Artist, true));
+            Assert.Equal("Longest First", BrowseOptions.Direction(SongSort.Length, true));
+            Assert.Equal("Oldest First", BrowseOptions.Direction(SongSort.ReleaseDate, false));
+            Assert.Equal("Fewest First", BrowseOptions.Direction(SongSort.MostThanked, false));
+        }
+
+        [Fact]
         public void EverySortIsListedOnce()
         {
             Assert.Equal(System.Enum.GetValues(typeof(SongSort)).Length, BrowseOptions.Sorts.Select(s => s.Sort).Distinct().Count());
