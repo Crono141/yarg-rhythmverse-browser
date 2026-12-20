@@ -23,7 +23,7 @@
 set -euo pipefail
 
 # Raised when the script changes; the kept copy is only replaced by the same or a newer one.
-INSTALLER_VERSION=2
+INSTALLER_VERSION=3
 
 BEPINEX_VERSION="5.4.23.6"
 BASE_URL="https://github.com/BepInEx/BepInEx/releases/download/v$BEPINEX_VERSION"
@@ -372,6 +372,10 @@ EOF
 
 auto_enabled() { [ -f "$UNIT_DIR/$UNIT.path" ]; }
 
+# The YARG Plugin Manager (Crono141/yarg-plugin-manager) keeps plugins installed itself when its background service is
+# on, using the same data folder; then this installer's own auto-reinstall stays off.
+manager_watching() { [ -f "$UNIT_DIR/yarg-plugin-manager.service" ]; }
+
 disable_units() { # unit base name
     if command -v systemctl >/dev/null; then
         systemctl --user disable --now "$1.path" "$1.timer" >/dev/null 2>&1 || true
@@ -592,7 +596,11 @@ for t in "${targets[@]}"; do is_launcher_install "$t" && launcher_targets+=("$t"
 auto=0; answer=""; choice=""
 if [ ${#launcher_targets[@]} -gt 0 ] || [ "$migrated_auto" = 1 ]; then
     [ ${#launcher_targets[@]} -gt 0 ] && add_watched "${launcher_targets[@]}"
-    if auto_enabled || [ "$migrated_auto" = 1 ]; then auto=1
+    if manager_watching; then
+        auto=2
+        disable_units "$UNIT"
+        echo "  The YARG Plugin Manager keeps your plugins installed after YARG updates."
+    elif auto_enabled || [ "$migrated_auto" = 1 ]; then auto=1
     else
         echo
         echo "A YARG update from the YARC Launcher removes BepInEx and all plugins."

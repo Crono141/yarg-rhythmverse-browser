@@ -34,7 +34,7 @@ $BepInExUrl = "https://github.com/BepInEx/BepInEx/releases/download/v$BepInExVer
 $BepInExSha256 = '6c57a714a892efb4e9e1fef63d608a3391f30ec984031c465404e4ee381a0755'
 
 # Raised when the script changes; the kept copy is only replaced by the same or a newer one.
-$InstallerVersion = 2
+$InstallerVersion = 3
 
 # The installer's own folder: its copy of this script, every plugin it installed, the BepInEx download, the snapshots
 # of each install's plugins and settings, and the auto-reinstall's list and log.
@@ -511,16 +511,23 @@ foreach ($t in $targets) {
 # Auto-reinstall: only for launcher installs (a tag.txt next to the folder), since only the launcher replaces them.
 # Asked once; later runs add their installs to it and refresh the kept copy.
 $launcherTargets = @($targets | Where-Object { Get-Tag $_ })
+# The YARG Plugin Manager (Crono141/yarg-plugin-manager) keeps plugins installed itself when it runs from login, using
+# the same data folder; then this installer's own auto-reinstall stays off.
+$managerWatching = $null -ne (Get-ItemProperty -Path 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run' -Name 'YARG Plugin Manager' -ErrorAction SilentlyContinue)
 $auto = $false
 if ($launcherTargets -or $migratedAuto) {
     if ($launcherTargets) { Set-WatchedFolders (@(Get-WatchedFolders) + @($launcherTargets | ForEach-Object { [IO.Path]::GetFullPath($_) })) }
     $auto = $migratedAuto -or [bool](Get-ScheduledTask -TaskName $TaskName -ErrorAction SilentlyContinue)
-    if (-not $auto) {
+    if ($managerWatching) {
+        if ($auto) { Disable-AutoReinstall; Set-WatchedFolders (@(Get-WatchedFolders) + @($launcherTargets | ForEach-Object { [IO.Path]::GetFullPath($_) })) }
+        Write-Host '  The YARG Plugin Manager keeps your plugins installed after YARG updates.'
+        $auto = $true
+    } elseif (-not $auto) {
         Write-Host "`nA YARG update from the YARC Launcher removes BepInEx and all plugins."
         $answer = Read-Host 'Put them back automatically after every YARG update? (Y/n)'
         $auto = [string]::IsNullOrWhiteSpace($answer) -or $answer -match '^[yY]'
     }
-    if ($auto) {
+    if ($auto -and -not $managerWatching) {
         try {
             Enable-AutoReinstall
             Write-Host '  The auto-reinstall is on. To turn it off, run:'
