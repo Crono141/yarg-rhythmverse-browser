@@ -216,6 +216,8 @@ namespace YargSongBrowser.UI.Library
                 Plugin.Log.LogWarning($"Couldn't size the list above the help bar: {e.Message}");
             }
             Results.HideCons = Plugin.HideCons.Value;
+            Results.Exclude = HiddenBecauseInLibrary;
+            _ = RefreshLibrary();
             _ = Services.OpenFolderAsync(DownloadFolder.Current);
             if (!Results.Started) Search();
             _drawnVersion = -1;
@@ -255,6 +257,7 @@ namespace YargSongBrowser.UI.Library
             _nextRefresh = Time.unscaledTime + 0.25f;
             try
             {
+                _ = RefreshLibrary(); // cheap unless YARG rescanned since
                 Refresh(force: false);
             }
             catch (Exception e)
@@ -387,6 +390,8 @@ namespace YargSongBrowser.UI.Library
                            + TextColorer.StyleString(total == 1 ? "SONG" : "SONGS", MenuData.Colors.HeaderTertiary, 600);
             if (Results.HiddenCount > 0)
                 count += TextColorer.StyleString($"   {Results.HiddenCount} CONS HIDDEN", MenuData.Colors.HeaderTertiary, 500);
+            if (Results.ExcludedCount > 0)
+                count += TextColorer.StyleString($"   {Results.ExcludedCount} IN LIBRARY HIDDEN", MenuData.Colors.HeaderTertiary, 500);
             if (_songCountText != null && _songCountText.text != count) _songCountText.text = count;
         }
 
@@ -469,6 +474,7 @@ namespace YargSongBrowser.UI.Library
                 RowAction.Busy => SongRow.Muted,
                 RowAction.Update => SongRow.Warn,
                 RowAction.OpenExternal => SongRow.Muted,
+                RowAction.OtherChartInLibrary => SongRow.Muted,
                 _ => null,
             };
             string con = song.IsCon == true ? $"<color={SongRow.Warn}><size=70%>RB CON</size></color>  " : "";
@@ -508,7 +514,26 @@ namespace YargSongBrowser.UI.Library
         private static RowAction ActionFor(SongFile song, out DownloadItem item)
         {
             item = Services.Queue?.Find(song);
-            return SongRow.Action(song, item, Services.Index?.Find(song));
+            return SongRow.Action(song, item, Services.Index?.Find(song), Services.Library.Find(song));
+        }
+
+        /// <summary>Songs the player's YARG library already has (any chart of them), when they've chosen to hide those.</summary>
+        private static bool HiddenBecauseInLibrary(SongFile song) =>
+            Plugin.HideInLibrary.Value && Services.Library.Find(song) != LibraryState.None;
+
+        /// <summary>Re-reads YARG's library when it changed (a rescan), then re-marks and re-filters the list.</summary>
+        private async System.Threading.Tasks.Task RefreshLibrary()
+        {
+            try
+            {
+                if (!await Services.RefreshLibraryAsync() || this == null) return;
+                Results.Refilter();
+                RefreshViewsObjects();
+            }
+            catch (Exception e)
+            {
+                Plugin.Log.LogWarning($"Marking songs you have failed: {e.Message}");
+            }
         }
 
         private void Act(SongFile song)
@@ -517,6 +542,7 @@ namespace YargSongBrowser.UI.Library
             switch (action)
             {
                 case RowAction.Download:
+                case RowAction.OtherChartInLibrary:
                 case RowAction.Update:
                     if (Services.Queue == null || Services.Root != DownloadFolder.Current)
                     {
@@ -534,7 +560,7 @@ namespace YargSongBrowser.UI.Library
                     if (!string.IsNullOrEmpty(url)) Application.OpenURL(url);
                     break;
                 case RowAction.Installed:
-                    Notify.Info($"{song.Title} is already downloaded.");
+                    Notify.Info($"{song.Title} is already in your library.");
                     break;
             }
             RefreshViewsObjects();
@@ -645,6 +671,11 @@ namespace YargSongBrowser.UI.Library
                 Plugin.Previews.Value = !Plugin.Previews.Value;
                 _preview.Stop();
                 if (Plugin.Previews.Value) _preview.Select((CurrentSelection as SongRowType)?.Song);
+            }, close: false));
+            items.Add(new BrowserPopup.Item("Hide Songs in My Library: " + (Plugin.HideInLibrary.Value ? "On" : "Off"), () =>
+            {
+                Plugin.HideInLibrary.Value = !Plugin.HideInLibrary.Value;
+                Results.Refilter();
             }, close: false));
             items.Add(new BrowserPopup.Item("Hide Rock Band CONs: " + (Plugin.HideCons.Value ? "On" : "Off"), () =>
             {

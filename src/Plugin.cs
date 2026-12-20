@@ -56,6 +56,9 @@ namespace YargSongBrowser
         internal static ConfigEntry<SongSort> BrowseSort { get; private set; }
         internal static ConfigEntry<bool> HideCons { get; private set; }
 
+        /// <summary>Leave out songs the player's YARG library already has (any chart of them).</summary>
+        internal static ConfigEntry<bool> HideInLibrary { get; private set; }
+
         /// <summary>30-second previews of the selected song from Deezer.</summary>
         internal static ConfigEntry<bool> Previews { get; private set; }
 
@@ -73,6 +76,8 @@ namespace YargSongBrowser
             BrowseSort = Config.Bind("Browse", "Sort", SongSort.MostDownloaded, "How results are ordered.");
             HideCons = Config.Bind("Browse", "HideRockBandCons", false,
                 "Leave Rock Band CON files out of the results. Their audio may be encrypted, which YARG can't play.");
+            HideInLibrary = Config.Bind("Browse", "HideSongsInLibrary", false,
+                "Leave out songs your YARG library already has (matched by artist and title, any chart). Off: they're marked instead.");
             Previews = Config.Bind("Previews", "Enabled", true,
                 "Play a 30-second preview of the selected song, from Deezer's public music API. Sends the artist and title " +
                 "of the song you stop on to Deezer (once per song; answers are cached).");

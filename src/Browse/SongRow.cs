@@ -20,6 +20,8 @@ namespace YargSongBrowser.Browse
         Retry,
         /// <summary>Hosted somewhere else (e.g. Google Drive): open it in the web browser.</summary>
         OpenExternal,
+        /// <summary>Not downloaded here, but the library has another chart of the song: still downloadable.</summary>
+        OtherChartInLibrary,
     }
 
     /// <summary>The text of one result row and its download status, without Unity (rich text tags are TextMeshPro's).</summary>
@@ -89,7 +91,8 @@ namespace YargSongBrowser.Browse
         };
 
         /// <summary>Where the song's download stands, from the queue's item for it (if any) and the installed index.</summary>
-        public static RowAction Action(SongFile song, DownloadItem item, InstalledSong installed)
+        /// <param name="library">Whether the player's YARG library already has this song (<see cref="LibraryIndex"/>).</param>
+        public static RowAction Action(SongFile song, DownloadItem item, InstalledSong installed, LibraryState library = LibraryState.None)
         {
             if (item != null)
             {
@@ -107,8 +110,9 @@ namespace YargSongBrowser.Browse
             }
             if (installed != null) return installed.IsOutdated(song) ? RowAction.Update : RowAction.Installed;
             if (item != null && item.State == DownloadState.Installed) return RowAction.Installed;
-            if (item != null && item.State == DownloadState.Cancelled) return RowAction.Download;
-            return song.IsExternal ? RowAction.OpenExternal : RowAction.Download;
+            if (library == LibraryState.SameChart) return RowAction.Installed;
+            if (song.IsExternal) return RowAction.OpenExternal;
+            return library == LibraryState.OtherChart ? RowAction.OtherChartInLibrary : RowAction.Download;
         }
 
         /// <summary>The short status shown on the row's button.</summary>
@@ -122,6 +126,7 @@ namespace YargSongBrowser.Browse
             RowAction.Update => "Update",
             RowAction.Retry => "Retry",
             RowAction.OpenExternal => "Open Link",
+            RowAction.OtherChartInLibrary => "Other Chart in Library",
             _ => "Download",
         };
 

@@ -36,6 +36,44 @@ namespace YargSongBrowser.Game
         public string Root { get; private set; }
 
         private readonly ConcurrentQueue<DownloadItem> _finished = new ConcurrentQueue<DownloadItem>();
+
+        /// <summary>The player's YARG library, for marking and hiding songs they already have. Empty until first read.</summary>
+        public LibraryIndex Library { get; private set; } = LibraryIndex.Empty;
+        private object _librarySongs;
+        private bool _readingLibrary;
+
+        /// <summary>
+        /// Re-reads YARG's library if it changed since last time (a rescan makes a new song list): the names are taken
+        /// on the main thread, the index built on the thread pool. Returns true when a new index is ready.
+        /// </summary>
+        public async Task<bool> RefreshLibraryAsync()
+        {
+            if (_readingLibrary) return false;
+            object songs;
+            try { songs = YargProbe.LibrarySongs(); }
+            catch (Exception e)
+            {
+                Plugin.Log.LogWarning($"Can't read YARG's library, so songs you have aren't marked: {e.Message}");
+                _readingLibrary = true; // don't try again this session
+                return false;
+            }
+            if (songs == null || ReferenceEquals(songs, _librarySongs)) return false;
+
+            _readingLibrary = true;
+            try
+            {
+                var names = YargProbe.LibraryNames(songs);
+                var index = await Task.Run(() => LibraryIndex.Build(names));
+                Library = index;
+                _librarySongs = songs;
+                Plugin.Log.LogInfo($"Library read for marking songs you have: {index.Count} songs.");
+                return true;
+            }
+            finally
+            {
+                _readingLibrary = false;
+            }
+        }
         private Task _opening;
 
         /// <summary>Downloads in progress go here, outside every song folder (docs/LIBRARY.md).</summary>

@@ -39,6 +39,24 @@ namespace YargSongBrowser.Game
         [MethodImpl(MethodImplOptions.NoInlining)]
         public static string DataFolder() => PathHelper.PersistentDataPath;
 
+        /// <summary>
+        /// The library's song list as YARG holds it: a new array after each rescan, so the reference says whether it
+        /// changed. Main thread.
+        /// </summary>
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        public static object LibrarySongs() => SongContainer.Songs;
+
+        /// <summary>Artist, title and charter of each song in <paramref name="songs"/> (from <see cref="LibrarySongs"/>).</summary>
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        public static List<(string Artist, string Title, string Charter)> LibraryNames(object songs)
+        {
+            var list = new List<(string, string, string)>();
+            if (songs is YARG.Core.Song.SongEntry[] entries)
+                foreach (var entry in entries)
+                    if (entry != null) list.Add((entry.Artist.Original, entry.Name.Original, entry.Charter.Original));
+            return list;
+        }
+
         [MethodImpl(MethodImplOptions.NoInlining)]
         public static IReadOnlyList<string> SongFolders() => SettingsManager.Settings?.SongFolders?.ToArray() ?? new string[0];
     }

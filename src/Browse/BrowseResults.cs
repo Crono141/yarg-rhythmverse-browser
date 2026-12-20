@@ -44,6 +44,18 @@ namespace YargSongBrowser.Browse
         public bool HasMore { get; private set; }
         /// <summary>How many loaded rows <see cref="HideCons"/> is hiding.</summary>
         public int HiddenCount { get; private set; }
+        /// <summary>
+        /// Songs to leave out, such as those already in the player's library; null for none. Call <see cref="Refilter"/>
+        /// after changing it or what it depends on.
+        /// </summary>
+        public Func<SongFile, bool> Exclude { get; set; }
+
+        /// <summary>How many loaded rows <see cref="Exclude"/> is leaving out.</summary>
+        public int ExcludedCount { get; private set; }
+
+        /// <summary>Applies <see cref="Exclude"/> and <see cref="HideCons"/> again to what's loaded.</summary>
+        public void Refilter() => Rebuild();
+
         /// <summary>Loaded songs waiting for the source's paging to reach their place (see <see cref="Rebuild"/>).</summary>
         public int HeldBack { get; private set; }
 
@@ -170,8 +182,11 @@ namespace YargSongBrowser.Browse
             }
 
             var shown = all.ToList();
-            var visible = _hideCons ? shown.Where(s => s.IsCon != true).ToList() : shown;
-            HiddenCount = shown.Count - visible.Count;
+            var exclude = Exclude;
+            var kept = exclude != null ? shown.Where(s => !exclude(s)).ToList() : shown;
+            ExcludedCount = shown.Count - kept.Count;
+            var visible = _hideCons ? kept.Where(s => s.IsCon != true).ToList() : kept;
+            HiddenCount = kept.Count - visible.Count;
             Visible = visible;
             Version++;
         }

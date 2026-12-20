@@ -44,6 +44,8 @@ namespace YargSongBrowser.Game
         public const string BrowsePage = "BrowsePage";
         /// <summary>The download folder setting: YARG's folder picker and song folders.</summary>
         public const string DownloadFolder = "DownloadFolder";
+        /// <summary>Marking and hiding songs the player's library already has.</summary>
+        public const string LibraryMarks = "LibraryMarks";
         /// <summary>30-second previews played through YARG's audio engine.</summary>
         public const string Previews = "Previews";
         /// <summary>YARG's toasts, for download notifications.</summary>
@@ -162,6 +164,13 @@ namespace YargSongBrowser.Game
             new HookTarget(DownloadFolder, "YARG.Helpers.FileExplorerHelper", "OpenFolder", MemberKind.Method),
             new HookTarget(DownloadFolder, "YARG.Helpers.PathHelper", "SetlistPath", MemberKind.Property),
             new HookTarget(DownloadFolder, "YARG.Settings.SettingsManager", "SaveSettings", MemberKind.Method),
+
+            // ---- LibraryMarks: the library's names, read when a rescan replaces the song list
+            new HookTarget(LibraryMarks, "YARG.Song.SongContainer", "Songs", MemberKind.Property),
+            new HookTarget(LibraryMarks, "YARG.Core.Song.SongEntry", "Name", MemberKind.Property),
+            new HookTarget(LibraryMarks, "YARG.Core.Song.SongEntry", "Artist", MemberKind.Property),
+            new HookTarget(LibraryMarks, "YARG.Core.Song.SongEntry", "Charter", MemberKind.Property),
+            new HookTarget(LibraryMarks, "YARG.Core.Song.SortString", "Original", MemberKind.Property),
 
             // ---- Previews: Deezer clips played like the library's own preview (PreviewContext)
             new HookTarget(Previews, "YARG.Core.Audio.GlobalAudioHandler", "LoadCustomFile", MemberKind.Method),
