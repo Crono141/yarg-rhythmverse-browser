@@ -529,7 +529,9 @@ namespace YargSongBrowser.UI.Library
                 return;
             }
             _lastSearchText = text;
-            var query = BrowseOptions.Query(text, Plugin.BrowseSort.Value, Plugin.BrowseParts.Value, PageSize);
+            // Most Thanked only works on a search; leaving the search goes back to Most Downloaded.
+            if (!BrowseOptions.SortAvailable(Plugin.BrowseSort.Value, text.Length > 0)) Plugin.BrowseSort.Value = SongSort.MostDownloaded;
+            var query = BrowseOptions.Query(text, Plugin.BrowseSort.Value, Plugin.BrowseParts.Value, BrowseOptions.PageSizeFor(text, PageSize));
             _ = Results.SearchAsync(Services.Source, query);
         }
 
@@ -561,7 +563,8 @@ namespace YargSongBrowser.UI.Library
             Search();
         }
 
-        private void OpenSortPopup() => _popup.Show("Sort By...", () => BrowseOptions.Sorts.Select(s =>
+        private void OpenSortPopup() => _popup.Show("Sort By...", () => BrowseOptions.Sorts
+            .Where(s => BrowseOptions.SortAvailable(s.Sort, _lastSearchText.Length > 0)).Select(s =>
             new BrowserPopup.Item(s.Label, () => { Plugin.BrowseSort.Value = s.Sort; Search(); }, s.Sort == Plugin.BrowseSort.Value)).ToList());
 
         /// <summary>

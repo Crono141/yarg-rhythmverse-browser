@@ -52,6 +52,28 @@ namespace YargSongBrowser.Tests
         }
 
         [Fact]
+        public void MostThankedIsForSearchesOnly()
+        {
+            Assert.True(BrowseOptions.SortAvailable(SongSort.MostThanked, searching: true));
+            Assert.False(BrowseOptions.SortAvailable(SongSort.MostThanked, searching: false));
+            Assert.True(BrowseOptions.SortAvailable(SongSort.Artist, searching: false));
+
+            // Browsing with Most Thanked asks for Most Downloaded; searching keeps it, and the server is asked for downloads.
+            Assert.Equal(SongSort.MostDownloaded, BrowseOptions.Query("", SongSort.MostThanked, "", 25).Sort);
+            var search = BrowseOptions.Query("maiden", SongSort.MostThanked, "", 100);
+            Assert.Equal(SongSort.MostThanked, search.Sort);
+            Assert.True(search.IsDescending);
+            Assert.Contains(RhythmverseClient.BuildForm(search), p => p.Key == "sort[0][sort_by]" && p.Value == "downloads");
+        }
+
+        [Fact]
+        public void SearchesAskForAHundredAtOnce()
+        {
+            Assert.Equal(100, BrowseOptions.PageSizeFor("maiden", 25));
+            Assert.Equal(25, BrowseOptions.PageSizeFor("  ", 25));
+        }
+
+        [Fact]
         public void EverySortIsListedOnce()
         {
             Assert.Equal(System.Enum.GetValues(typeof(SongSort)).Length, BrowseOptions.Sorts.Select(s => s.Sort).Distinct().Count());

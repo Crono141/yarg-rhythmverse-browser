@@ -22,6 +22,7 @@ namespace YargSongBrowser.Browse
             SongSort.Length => LengthBand(song.SongLengthSeconds),
             SongSort.Newest => Month(song.FileUpdated),
             SongSort.MostDownloaded => DownloadBand(song.Downloads),
+            SongSort.MostThanked => ThanksBand(song.Thanks),
             _ => null,
         };
 
@@ -60,6 +61,15 @@ namespace YargSongBrowser.Browse
                 return date.ToString("MMMM yyyy", CultureInfo.InvariantCulture);
             return "Unknown Date";
         }
+
+        public static string ThanksBand(long? thanks) => thanks switch
+        {
+            >= 100 => "100+ Thanks",
+            >= 50 => "50+ Thanks",
+            >= 10 => "10+ Thanks",
+            >= 1 => "1-9 Thanks",
+            _ => "No Thanks Yet",
+        };
 
         public static string DownloadBand(long? downloads) => downloads switch
         {

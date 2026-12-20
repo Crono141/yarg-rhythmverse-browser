@@ -117,13 +117,18 @@ namespace YargSongBrowser.Sources
         Length,
         /// <summary>The song's release date (YARG: Year).</summary>
         ReleaseDate,
+        /// <summary>
+        /// Players' thanks for the chart. No source sorts by it server-side, so it only makes sense when the whole
+        /// result is loaded: the browser offers it for searches only, and asks the source for Most Downloaded.
+        /// </summary>
+        MostThanked,
     }
 
     public static class SongSorts
     {
         /// <summary>The direction a sort runs in unless the player flips it: text A-Z and short to long; dates and downloads newest and most first.</summary>
         public static bool DefaultDescending(SongSort sort) =>
-            sort == SongSort.Newest || sort == SongSort.MostDownloaded || sort == SongSort.ReleaseDate;
+            sort == SongSort.Newest || sort == SongSort.MostDownloaded || sort == SongSort.ReleaseDate || sort == SongSort.MostThanked;
     }
 
     /// <summary>A browse or search request. Only ever sent because the player asked for it.</summary>

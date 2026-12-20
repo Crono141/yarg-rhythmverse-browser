@@ -66,6 +66,17 @@ namespace YargSongBrowser.Tests
         }
 
         [Fact]
+        public void MostThankedSortsAndBandsByThanks()
+        {
+            SongFile C(string id, long? thanks) => new SongFile { Source = "t", FileId = id, Title = id, Artist = "A", Thanks = thanks };
+            var songs = new[] { C("a", 3), C("b", null), C("c", 120), C("d", 15) };
+            var ordered = songs.OrderBy(s => s, SongOrder.For(SongSort.MostThanked, true)).ToList();
+            Assert.Equal(new[] { "c", "d", "a", "b" }, ordered.Select(s => s.FileId));
+            Assert.Equal(new[] { "100+ Thanks", "10+ Thanks", "1-9 Thanks", "No Thanks Yet" },
+                ordered.Select(s => Sections.For(s, SongSort.MostThanked)));
+        }
+
+        [Fact]
         public void QualityLineSaysWhatTheSourceGave()
         {
             var song = new SongFile { Thanks = 15, Downloads = 345, AllDifficulties = true, AudioType = "full", OtherCharts = 3 };

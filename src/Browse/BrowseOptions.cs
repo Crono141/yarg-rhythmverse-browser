@@ -99,14 +99,30 @@ namespace YargSongBrowser.Browse
             (SongSort.Charter, "Charter"),
             (SongSort.Length, "Duration"),
             (SongSort.ReleaseDate, "Year"),
+            (SongSort.MostThanked, "Most Thanked"),
         };
+
+        /// <summary>Whether a sort can be offered: Most Thanked needs a search, whose whole result the browser loads.</summary>
+        public static bool SortAvailable(SongSort sort, bool searching) => sort != SongSort.MostThanked || searching;
+
+        /// <summary>The sort to use: Most Thanked without a search falls back to Most Downloaded, the nearest the server can do.</summary>
+        public static SongSort EffectiveSort(SongSort sort, bool searching) =>
+            SortAvailable(sort, searching) ? sort : SongSort.MostDownloaded;
+
+        /// <summary>
+        /// Results per request: a search asks for up to 100 at once (the source's maximum), so its whole result is
+        /// usually loaded and sorted in one go; browsing asks for <paramref name="browsePageSize"/>.
+        /// </summary>
+        public static int PageSizeFor(string text, int browsePageSize) =>
+            string.IsNullOrWhiteSpace(text) ? browsePageSize : 100;
 
         public static int SortIndex(SongSort sort) => Math.Max(0, Sorts.ToList().FindIndex(s => s.Sort == sort));
 
         /// <summary>A query for the current choices; text shorter than the source's minimum browses instead.</summary>
         public static SearchQuery Query(string text, SongSort sort, string partsConfig, int records)
         {
-            var query = new SearchQuery { Text = (text ?? "").Trim(), Sort = sort, Records = records };
+            string trimmed = (text ?? "").Trim();
+            var query = new SearchQuery { Text = trimmed, Sort = EffectiveSort(sort, trimmed.Length > 0), Records = records };
             ApplyParts(query, partsConfig);
             return query;
         }

@@ -33,6 +33,7 @@ namespace YargSongBrowser.Browse
                 SongSort.Length => a.SongLengthSeconds.Value.CompareTo(b.SongLengthSeconds.Value),
                 SongSort.ReleaseDate => a.Year.Value.CompareTo(b.Year.Value),
                 SongSort.MostDownloaded => a.Downloads.Value.CompareTo(b.Downloads.Value),
+                SongSort.MostThanked => a.Thanks.Value.CompareTo(b.Thanks.Value),
                 _ => string.CompareOrdinal(a.FileUpdated, b.FileUpdated),
             };
             if (primary != 0) return descending ? -primary : primary;
@@ -63,6 +64,7 @@ namespace YargSongBrowser.Browse
             SongSort.Length => !(song.SongLengthSeconds > 0),
             SongSort.ReleaseDate => !(song.Year > 0),
             SongSort.MostDownloaded => !(song.Downloads > 0),
+            SongSort.MostThanked => !(song.Thanks > 0),
             _ => string.IsNullOrEmpty(song.FileUpdated),
         };
 

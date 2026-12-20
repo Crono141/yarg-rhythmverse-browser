@@ -129,4 +129,4 @@ There's no star rating for charts. What each file does carry:
 | `game_completeness` | per format, not per chart: every `ch` file is 60, every `rb3xbox` 100 (the dictionary's `gameformats.<fmt>.completeness`) | no |
 | `completeness` | 1 to 6, meaning undocumented | no |
 
-Sorting by `thanks` (or `file_thanks`) isn't supported: the list comes back in no clear order. So "most thanked" can only order charts the browser has loaded: between charts of the same song it lists formats YARG can always play first, then the most thanked, then the most downloaded (`SongOrder.BetterChartFirst`).
+Sorting by `thanks` (or `file_thanks`) isn't supported: the list comes back in no clear order. So "most thanked" can only order charts the browser has loaded: the browser offers a Most Thanked sort for searches only (100 results per request; `search/live` accepts 100), and between charts of the same song it lists formats YARG can always play first, then the most thanked, then the most downloaded (`SongOrder.BetterChartFirst`).

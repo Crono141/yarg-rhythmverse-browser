@@ -166,6 +166,7 @@ namespace YargSongBrowser.Sources.Rhythmverse
         public static string SortField(SongSort sort) => sort switch
         {
             SongSort.MostDownloaded => "downloads",
+            SongSort.MostThanked => "downloads", // thanks can't be sorted by; the browser sorts the loaded result itself
             SongSort.Title => "title",
             SongSort.Artist => "artist",
             SongSort.Charter => "author",
