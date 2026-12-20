@@ -128,6 +128,17 @@ namespace YargSongBrowser.UI.Library
             var sidebarComponent = Field("_sidebar") as Component ?? throw new InvalidOperationException("sidebar not found");
             var popupComponent = Field("_popupMenu") as Component ?? throw new InvalidOperationException("popup menu not found");
 
+            // The row container can still hold the music library's own rows (YARG's library page builds them when it
+            // first opens, and the copy takes them along). YARG's list positions the selected row from the heights of
+            // everything in that container, so stale rows push ours off the screen and show the player's own songs.
+            if (parent is Transform rows)
+            {
+                var stale = new List<GameObject>();
+                foreach (Transform child in rows) stale.Add(child.gameObject);
+                foreach (var row in stale) DestroyImmediate(row);
+                if (stale.Count > 0) Plugin.Log.LogInfo($"Removed {stale.Count} music library rows from the copied page.");
+            }
+
             // Ours replaces each of YARG's components; take what they point at first.
             var page = go.AddComponent<SongBrowserMenu>();
             AccessTools.Field(listFields, "_viewObjectPrefab").SetValue(page, prefab);

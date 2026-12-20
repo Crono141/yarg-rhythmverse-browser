@@ -13,8 +13,6 @@ namespace YargSongBrowser.Browse
     /// </summary>
     public static class SongOrder
     {
-        private static readonly CompareInfo Compare = CultureInfo.InvariantCulture.CompareInfo;
-        private const CompareOptions TextOptions = CompareOptions.IgnoreCase | CompareOptions.IgnoreNonSpace;
 
         public static IComparer<SongFile> For(SongSort sort, bool descending) =>
             Comparer<SongFile>.Create((a, b) => CompareSongs(a, b, sort, descending));
@@ -87,12 +85,24 @@ namespace YargSongBrowser.Browse
 
         private static int Then(int first, Func<int> next) => first != 0 ? first : next();
 
-        /// <summary>Case and accents ignored; empty after everything else.</summary>
+        /// <summary>
+        /// Case and accents ignored, then compared character by character: the same on every runtime (culture rules
+        /// differ between YARG's Mono and .NET) and close to how Rhythmverse's database sorts (punctuation, then digits,
+        /// then letters). Empty after everything else.
+        /// </summary>
         public static int Text(string a, string b)
         {
             bool emptyA = string.IsNullOrWhiteSpace(a), emptyB = string.IsNullOrWhiteSpace(b);
             if (emptyA || emptyB) return emptyA == emptyB ? 0 : emptyA ? 1 : -1;
-            return Compare.Compare(a.Trim(), b.Trim(), TextOptions);
+            return string.CompareOrdinal(Key(a), Key(b));
+        }
+
+        private static string Key(string text)
+        {
+            var sb = new System.Text.StringBuilder(text.Length);
+            foreach (char c in text.Trim().Normalize(System.Text.NormalizationForm.FormD))
+                if (CharUnicodeInfo.GetUnicodeCategory(c) != UnicodeCategory.NonSpacingMark) sb.Append(char.ToUpperInvariant(c));
+            return sb.ToString();
         }
     }
 }

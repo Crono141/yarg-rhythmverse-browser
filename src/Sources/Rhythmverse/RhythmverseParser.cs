@@ -101,15 +101,16 @@ namespace YargSongBrowser.Sources.Rhythmverse
                 FileId = fileId,
                 SongId = Long(d, "song_id"),
                 // The song's fields, falling back to the file's own copy (file_title, ...) when the song lacks them.
-                Title = FirstNonEmpty(Str(d, "title"), Str(f, "file_title")),
-                Artist = FirstNonEmpty(Str(d, "artist"), Str(f, "file_artist")),
-                Album = FirstNonEmpty(Str(d, "album"), Str(f, "file_album")),
-                Genre = FirstNonEmpty(Str(d, "genre"), Str(f, "file_genre")),
-                Subgenre = FirstNonEmpty(Str(d, "subgenre"), Str(f, "file_subgenre")),
+                // Some names arrive HTML-encoded ("&quot;40&quot;"); shown text is decoded.
+                Title = Html(FirstNonEmpty(Str(d, "title"), Str(f, "file_title"))),
+                Artist = Html(FirstNonEmpty(Str(d, "artist"), Str(f, "file_artist"))),
+                Album = Html(FirstNonEmpty(Str(d, "album"), Str(f, "file_album"))),
+                Genre = Html(FirstNonEmpty(Str(d, "genre"), Str(f, "file_genre"))),
+                Subgenre = Html(FirstNonEmpty(Str(d, "subgenre"), Str(f, "file_subgenre"))),
                 Year = Long(d, "year") ?? Long(f, "file_year"),
                 SongLengthSeconds = Long(d, "song_length") ?? Long(f, "song_length") ?? Long(f, "file_song_length"),
                 AlbumArtUrl = Absolutize(FirstNonEmpty(Str(d, "album_art"), Str(f, "album_art"))),
-                Charter = FirstNonEmpty(Str(f, "charter"), Name(f["author"])),
+                Charter = Html(FirstNonEmpty(Str(f, "charter"), Name(f["author"]))),
                 GameFormat = format,
                 // Rock Band formats are CONs (rb3xbox, and the other rb*/tbrb* consoles); Clone Hero (ch) and rv aren't.
                 IsCon = format.Length == 0 ? (bool?) null : format.StartsWith("rb", StringComparison.Ordinal) || format.StartsWith("tbrb", StringComparison.Ordinal),
@@ -190,6 +191,8 @@ namespace YargSongBrowser.Sources.Rhythmverse
             }
             return false;
         }
+
+        private static string Html(string text) => text.IndexOf('&') >= 0 ? System.Net.WebUtility.HtmlDecode(text).Trim() : text;
 
         /// <summary>An absolute http(s) address, or empty ("none" and other placeholders aren't links).</summary>
         private static string WebUrl(string url)

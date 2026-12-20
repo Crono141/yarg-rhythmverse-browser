@@ -116,6 +116,40 @@ namespace YargSongBrowser.Tests
         }
 
         [Fact]
+        public void TitlesSortTheWayRhythmverseSendsThem()
+        {
+            // Crono141's video, the start of Song order: punctuation, then digits, then letters, as the server sends them.
+            var titles = new[] { "\"Incredible Crisis!\" Theme #1", "\"Libera Me\" From Hell", "#1 Crush", "#1 Zero", "#41", "#9 Dream", "#Addicted", "$1000 Wedding" };
+            var shuffled = titles.Reverse().Select(t => new SongFile { Source = "t", FileId = t, Title = t, Artist = "A" }).ToList();
+            var sorted = shuffled.OrderBy(x => x, SongOrder.For(SongSort.Title, false)).Select(x => x.Title);
+            Assert.Equal(titles, sorted);
+        }
+
+        [Fact]
+        public void ARealTitlePageIsAlreadyInOurOrder()
+        {
+            // Page 3 of the title sort, as Rhythmverse sent it: consecutive songs should almost never be out of our order,
+            // or the browser would hold songs back or slot them in above the player.
+            var page = RhythmverseParser.ParseSongPage(System.IO.File.ReadAllText(System.IO.Path.Combine("fixtures", "browse-title-page3.real.json")), 3, 100);
+            var order = SongOrder.For(SongSort.Title, false);
+            int pairs = page.Songs.Count - 1;
+            int backwards = Enumerable.Range(0, pairs).Count(i => SongOrder.ComparePrimary(page.Songs[i], page.Songs[i + 1], SongSort.Title, false) > 0);
+            Assert.True(backwards <= pairs / 20, $"{backwards} of {pairs} neighbours are out of order");
+        }
+
+        [Fact]
+        public void NamesAreHtmlDecoded()
+        {
+            const string json = "{\"status\":\"success\",\"data\":{\"records\":{\"total_available\":1,\"total_filtered\":1,\"returned\":1}," +
+                "\"pagination\":{\"start\":0,\"records\":1,\"page\":1},\"songs\":[" +
+                "{\"data\":{\"title\":\"&quot;40&quot;\",\"artist\":\"Simon &amp; Garfunkel\"},\"file\":{\"file_id\":\"a\",\"charter\":\"A &amp; B\"}}]}}";
+            var song = RhythmverseParser.ParseSongPage(json, 1, 1).Songs.Single();
+            Assert.Equal("\"40\"", song.Title);
+            Assert.Equal("Simon & Garfunkel", song.Artist);
+            Assert.Equal("A & B", song.Charter);
+        }
+
+        [Fact]
         public void HeadersMatchIgnoringCaseAndAccents()
         {
             Assert.True(Sections.Same("Blink-182", "blink-182"));
