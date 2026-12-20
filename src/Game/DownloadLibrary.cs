@@ -153,7 +153,10 @@ namespace YargSongBrowser.Game
             library.RefreshAndReselect(preserveSelectedIndex: true);
         }
 
-        /// <summary>Some downloaded song isn't in the library yet. Songs YARG already has are never added.</summary>
+        /// <summary>
+        /// Some downloaded song isn't in the library yet (by hash). An updated song has a new hash, so this also catches
+        /// a library still holding its older copy.
+        /// </summary>
         private static bool NeedsResort()
         {
             var byHash = SongContainer.SongsByHash;
@@ -192,13 +195,35 @@ namespace YargSongBrowser.Game
                 }
                 Injected.Clear();
 
+                // A download YARG lists at the same place with another hash is an older copy, from before the song was
+                // updated: YARG's cache still has the old files' entry. The fresh scan's entry takes its place, or the song
+                // would show twice until the next rescan (and the old entry may no longer load).
+                // Keyed by location with every fresh hash there: all songs of a CON pack share the CON's path.
+                var mine = new Dictionary<string, HashSet<HashWrapper>>(StringComparer.Ordinal);
+                foreach (var song in _songs)
+                {
+                    if (!mine.TryGetValue(song.ActualLocation, out var hashes)) mine[song.ActualLocation] = hashes = new HashSet<HashWrapper>();
+                    hashes.Add(song.Hash);
+                }
+                int replaced = 0;
+                foreach (var hash in cache.Entries.Keys.ToList())
+                {
+                    var list = cache.Entries[hash];
+                    int removed = list.RemoveAll(e => mine.TryGetValue(e.ActualLocation, out var fresh) && !fresh.Contains(e.Hash));
+                    if (removed == 0) continue;
+                    replaced += removed;
+                    if (list.Count == 0) cache.Entries.Remove(hash);
+                }
+
                 foreach (var song in _songs)
                 {
                     if (cache.Entries.ContainsKey(song.Hash)) continue; // YARG has it (a rescan picked it up): its copy wins
                     cache.Entries[song.Hash] = new List<SongEntry> { song };
                     Injected.Add(song);
                 }
-                if (Injected.Count > 0) Plugin.Log.LogInfo($"Added {Injected.Count} downloaded songs to the library.");
+                if (Injected.Count > 0 || replaced > 0)
+                    Plugin.Log.LogInfo($"Added {Injected.Count} downloaded songs to the library" +
+                                       (replaced > 0 ? $", replacing {replaced} older copies of updated songs." : "."));
             }
             catch (Exception e)
             {
