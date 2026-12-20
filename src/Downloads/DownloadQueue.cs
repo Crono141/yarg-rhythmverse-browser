@@ -159,7 +159,9 @@ namespace YargSongBrowser.Downloads
                 Set(item, DownloadState.AlreadyInstalled);
                 return;
             }
-            if (item.Song.IsExternal)
+            // Charts on Google Drive or Dropbox download like any other (the source's downloader handles them); other
+            // external links are for the web browser.
+            if (item.Song.IsExternal && !Sources.FileHosts.HostLink.Parse(item.Song.ExternalUrl).Downloadable)
             {
                 item.ExternalUrl = item.Song.ExternalUrl;
                 Set(item, DownloadState.External);

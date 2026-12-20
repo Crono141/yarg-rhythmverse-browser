@@ -144,5 +144,15 @@ In a sample of 300 files (pages of the most-downloaded, newest and title sorts),
 | marketplace.xbox.com | 4 | official Harmonix DLC (uploader `source_harmonix`) |
 | `none` | 2 | official Harmonix DLC, no link at all |
 
-`source_activision` files are Guitar Hero songs converted to Rock Band (`/download_file/ghtorb3/...`) and download normally. The parser marks a file `StoreOnly` when its `external_url` or `download_url` goes to a store host (xbox.com, microsoft.com, playstation.com, nintendo.com, steampowered.com, apple.com) or is `none`; the browser always hides those and counts them in the header ("STORE-ONLY HIDDEN"). Community hosts stay: the row says "Open Link" and opens the page in the web browser.
+`source_activision` files are Guitar Hero songs converted to Rock Band (`/download_file/ghtorb3/...`) and download normally. The parser marks a file `StoreOnly` when its `external_url` or `download_url` goes to a store host (xbox.com, microsoft.com, playstation.com, nintendo.com, steampowered.com, apple.com) or is `none`; the browser always hides those and counts them in the header ("STORE-ONLY HIDDEN"). Community hosts stay.
+
+**Google Drive and Dropbox download in game (0.6.0, `src/Sources/FileHosts/HostedFiles.cs`):**
+
+- A Drive file: `https://drive.usercontent.google.com/download?id=<id>&export=download` serves it (checked live: a 23.8 MB RAR5 chart). Big files get Drive's "can't scan this file for viruses" page instead; its `download-form` (action plus hidden `id`, `export`, `confirm`, `uuid`) gives the address that serves the file. A quota or sign-in page becomes a message for the player.
+- A Drive folder: `https://drive.google.com/embeddedfolderview?id=<id>` lists a public folder without signing in (`flip-entry` blocks: id, link, title; links with `/folders/` are subfolders). Checked on 5 folders: 4 were one loose chart (`song.ini`, `notes.chart` or `notes.mid`, audio, art). A loose chart's files are fetched one by one and stored in a zip for the installer. A folder with one archive or CON gives that file; a multi-song folder gives the entry named after the song, or opens in the browser.
+- Old Drive links with a `resourcekey` answer 401 to the folder view; they open in the browser.
+- Dropbox: the link with `dl=1` serves the file. A dead link answers with Dropbox's error page, reported as a failure.
+- MediaFire and other hosts open in the browser ("Open Link").
+
+Both test charts (Run To The Hills from a folder, When The Wild Wind Blows from a RAR) installed and were accepted by YARG's own scanner (nightly YARG.Core).
 

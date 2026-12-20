@@ -20,17 +20,24 @@ namespace YargSongBrowser.Sources.Rhythmverse
             new Regex(@"window\.location\s*=\s*[""']([^""']*(?:download_file|\.zip)[^""']*)[""']", RegexOptions.Compiled);
 
         private readonly HttpClient _http;
+        private readonly FileHosts.HostedDownloader _hosted;
 
         public RhythmverseDownloader(HttpMessageHandler handler = null, string userAgent = RhythmverseClient.DefaultUserAgent)
         {
             _http = handler != null ? new HttpClient(handler) : new HttpClient();
             _http.Timeout = Timeout.InfiniteTimeSpan; // big files; cancellation and the stall check below end it instead
             _http.DefaultRequestHeaders.TryAddWithoutValidation("User-Agent", userAgent);
+            _hosted = new FileHosts.HostedDownloader(handler, userAgent);
         }
 
         public async Task DownloadAsync(SongFile song, string destination, IProgress<(long Bytes, long? Total)> progress, CancellationToken cancel)
         {
-            if (song.IsExternal) throw new ExternalFileException(song.ExternalUrl);
+            if (song.IsExternal)
+            {
+                // Community charts on Google Drive or Dropbox: fetched from there. Anything else opens in the browser.
+                await _hosted.DownloadAsync(song.ExternalUrl, song.Title, destination, progress, cancel).ConfigureAwait(false);
+                return;
+            }
 
             string url = song.DownloadUrl;
             string referer = song.DownloadPageUrl;
@@ -115,6 +122,10 @@ namespace YargSongBrowser.Sources.Rhythmverse
             }
         }
 
-        public void Dispose() => _http.Dispose();
+        public void Dispose()
+        {
+            _http.Dispose();
+            _hosted.Dispose();
+        }
     }
 }

@@ -111,7 +111,7 @@ namespace YargSongBrowser.Browse
             if (installed != null) return installed.IsOutdated(song) ? RowAction.Update : RowAction.Installed;
             if (item != null && item.State == DownloadState.Installed) return RowAction.Installed;
             if (library == LibraryState.SameChart) return RowAction.Installed;
-            if (song.IsExternal) return RowAction.OpenExternal;
+            if (song.IsExternal && !Sources.FileHosts.HostLink.Parse(song.ExternalUrl).Downloadable) return RowAction.OpenExternal;
             return library == LibraryState.OtherChart ? RowAction.OtherChartInLibrary : RowAction.Download;
         }
 
