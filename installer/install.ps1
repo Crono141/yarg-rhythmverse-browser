@@ -67,29 +67,42 @@ function Get-Label($folder) {
     elseif ($tag) { "YARG $tag" } else { "YARG $(Split-Path (Split-Path $folder -Parent) -Leaf)" }
 }
 
+# Every YARG version under a download location, a "YARG Installs" folder, an install's "<id>" folder or a YARG folder.
+function Get-InstallsUnder($path) {
+    if (-not $path -or -not (Test-Path $path)) { return }
+    if (Test-Path (Join-Path $path 'YARG.exe')) { return $path }
+    $candidates = @(Join-Path $path 'installation')
+    foreach ($parent in @($path, (Join-Path $path 'YARG Installs'))) {
+        if (Test-Path $parent) {
+            $candidates += @(Get-ChildItem $parent -Directory -ErrorAction SilentlyContinue | ForEach-Object { Join-Path $_.FullName 'installation' })
+        }
+    }
+    $candidates | Where-Object { Test-Path (Join-Path $_ 'YARG.exe') }
+}
+
 function Get-YargInstalls {
     # The YARC Launcher keeps each version in "<download location>\YARG Installs\<id>\installation", with the
-    # version name in "<id>\tag.txt". The download location can be changed in the launcher.
-    $root = Join-Path $env:LOCALAPPDATA 'YARC'
-    $settings = Join-Path $root 'Launcher\settings.json'
-    if (Test-Path $settings) {
+    # version name in "<id>\tag.txt". The download location defaults to %LOCALAPPDATA%\YARC and is saved as
+    # "downloadLocation" in the launcher's settings.json in %APPDATA%\in.yarg.launcher (older launchers kept
+    # "download_location" in YARC\Launcher\settings.json).
+    $roots = @()
+    foreach ($settings in @((Join-Path $env:APPDATA 'in.yarg.launcher\settings.json'),
+                            (Join-Path $env:LOCALAPPDATA 'in.yarg.launcher\settings.json'),
+                            (Join-Path $env:LOCALAPPDATA 'YARC\Launcher\settings.json'))) {
+        if (-not (Test-Path $settings)) { continue }
         try {
-            $location = (Get-Content $settings -Raw | ConvertFrom-Json).download_location
-            if ($location) { $root = $location }
+            $json = Get-Content $settings -Raw | ConvertFrom-Json
+            foreach ($location in @($json.downloadLocation, $json.download_location)) { if ($location) { $roots += $location } }
         } catch { }
     }
-    $installs = Join-Path $root 'YARG Installs'
-    if (-not (Test-Path $installs)) { return @() }
-    Get-ChildItem $installs -Directory | ForEach-Object {
-        $folder = Join-Path $_.FullName 'installation'
-        if (Test-Path (Join-Path $folder 'YARG.exe')) { $folder }
-    }
+    $roots += Join-Path $env:LOCALAPPDATA 'YARC'
+    $roots | Select-Object -Unique | ForEach-Object { Get-InstallsUnder $_ } | Select-Object -Unique
 }
 
 function Select-YargFolder {
     Add-Type -AssemblyName System.Windows.Forms
     $dialog = New-Object System.Windows.Forms.FolderBrowserDialog
-    $dialog.Description = 'Select your YARG folder (the one that contains YARG.exe)'
+    $dialog.Description = 'Select your YARG folder (the one that contains YARG.exe), or the YARC Launcher''s install folder'
     if ($dialog.ShowDialog() -ne [System.Windows.Forms.DialogResult]::OK) { return $null }
     return $dialog.SelectedPath
 }
@@ -333,8 +346,10 @@ if ($RemoveAutoReinstall) {
 
 $targets = @()
 if ($YargPath) {
-    # Resolved against PowerShell's current folder ($PWD), which .NET's GetFullPath doesn't know about.
-    $targets = @($ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($YargPath))
+    # Resolved against PowerShell's current folder ($PWD), which .NET's GetFullPath doesn't know about. The launcher's
+    # install folder works too: every version in it.
+    $targets = @(Get-InstallsUnder $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($YargPath))
+    if (-not $targets) { Fail "$YargPath doesn't contain YARG.exe, or YARG installs from the launcher." }
 } else {
     $found = @(Get-YargInstalls)
     if ($found.Count -eq 1) {
@@ -348,10 +363,11 @@ if ($YargPath) {
         elseif ($choice -match '^\d+$' -and [int]$choice -ge 1 -and [int]$choice -le $found.Count) { $targets = @($found[[int]$choice - 1]) }
         else { Fail "`"$choice`" isn't one of the choices. Nothing was changed." }
     } else {
-        Write-Host 'No YARC Launcher installs of YARG were found. Pick your YARG folder.'
+        Write-Host 'No YARC Launcher installs of YARG were found. Pick your YARG folder (the launcher shows its install folder in Settings).'
         $picked = Select-YargFolder
         if (-not $picked) { Fail 'No folder picked. Nothing was changed.' }
-        $targets = @($picked)
+        $targets = @(Get-InstallsUnder $picked)
+        if (-not $targets) { Fail "$picked doesn't contain YARG.exe, or YARG installs from the launcher." }
     }
 }
 

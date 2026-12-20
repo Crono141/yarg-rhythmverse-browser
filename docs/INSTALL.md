@@ -15,7 +15,7 @@ The YARC Launcher keeps each YARG version in `<download location>/YARG Installs/
 | Linux | `~/.local/share/YARC/YARG Installs/<id>/installation` (sometimes `~/.config/YARC/...`) |
 | Windows | `%LOCALAPPDATA%\YARC\YARG Installs\<id>\installation` |
 
-If it isn't there, the launcher's download location was changed: it's `download_location` in the launcher's `Launcher/settings.json` (in `~/.local/share/YARC` on Linux, `%LOCALAPPDATA%\YARC` on Windows). On Linux, list the installs and their versions with:
+If it isn't there, the launcher's install folder was changed (the launcher shows it in Settings): it's `downloadLocation` in the launcher's `settings.json`, in `~/.config/in.yarg.launcher` on Linux and `%APPDATA%\in.yarg.launcher` on Windows. The Flatpak launcher keeps everything under `~/.var/app/in.yarg.launcher` (installs in `data/YARC`, settings in `config/in.yarg.launcher`). Older launchers kept `download_location` in `YARC/Launcher/settings.json`. On Linux, list the installs and their versions with:
 
 ```bash
 for d in ~/.local/share/YARC/"YARG Installs"/*/; do echo "$(cat "$d/tag.txt" 2>/dev/null)  $d"; done

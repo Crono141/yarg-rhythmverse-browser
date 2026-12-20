@@ -70,28 +70,50 @@ else fail "This installer needs curl or wget."; fi
 
 # The native Linux player, or YARG.exe for the Windows build under Wine/Proton.
 game_kind() {
-    if [ -f "$1/YARG.x86_64" ]; then echo native
+    if [ -f "$1/YARG.x86_64" ] || [ -f "$1/YARG" ]; then echo native
     elif [ -f "$1/YARG.exe" ]; then echo windows
     else echo none; fi
 }
 
 # The YARC Launcher keeps each version in "<download location>/YARG Installs/<id>/installation", with the version
-# name in "<id>/tag.txt". The download location is in the launcher's settings.json and can be changed there.
-find_installs() {
+# name in "<id>/tag.txt". The download location defaults to ~/.local/share/YARC and is saved as "downloadLocation" in
+# the launcher's settings.json, in ~/.config/in.yarg.launcher (the Flatpak keeps both under ~/.var/app/in.yarg.launcher).
+# Older launchers kept "download_location" in YARC/Launcher/settings.json.
+LAUNCHER_ID=in.yarg.launcher
+launcher_roots() {
     local data="${XDG_DATA_HOME:-$HOME/.local/share}" config="${XDG_CONFIG_HOME:-$HOME/.config}"
-    local roots=("$data/YARC" "$config/YARC" "$HOME/YARC") dir settings location root
-    for dir in "$data/YARC" "$config/YARC"; do
-        settings="$dir/Launcher/settings.json"
-        if [ -f "$settings" ]; then
-            location="$(sed -n 's/.*"download_location" *: *"\([^"]*\)".*/\1/p' "$settings" | head -n 1)"
-            [ -n "$location" ] && roots=("$location" "${roots[@]}")
-        fi
+    local flatpak="$HOME/.var/app/$LAUNCHER_ID" settings
+    for settings in "$config/$LAUNCHER_ID/settings.json" "$flatpak/config/$LAUNCHER_ID/settings.json" \
+                    "$data/YARC/Launcher/settings.json" "$config/YARC/Launcher/settings.json"; do
+        [ -f "$settings" ] && sed -n 's/.*"download\(Location\|_location\)" *: *"\([^"]*\)".*/\2/p' "$settings"
     done
-    for root in "${roots[@]}"; do
-        for dir in "$root/YARG Installs"/*/installation; do
-            [ -d "$dir" ] && [ "$(game_kind "$dir")" != none ] && echo "$dir"
-        done
+    printf '%s\n' "$data/YARC" "$flatpak/data/YARC" "$config/YARC" "$HOME/YARC"
+}
+
+# Every YARG version under a download location, a "YARG Installs" folder, an install's "<id>" folder or a YARG folder.
+installs_under() {
+    local path="${1%/}" dir
+    if [ "$(game_kind "$path")" != none ]; then echo "$path"; return; fi
+    for dir in "$path/installation" "$path"/*/installation "$path/YARG Installs"/*/installation; do
+        [ -d "$dir" ] && [ "$(game_kind "$dir")" != none ] && echo "$dir"
+    done
+    return 0
+}
+
+find_installs() {
+    local root
+    launcher_roots | awk 'NF && !seen[$0]++' | while IFS= read -r root; do
+        [ -n "$root" ] && installs_under "$root"
     done | awk '!seen[$0]++'
+}
+
+# When the launcher's settings point nowhere useful: any "YARG Installs" folder in the home folder or on other drives.
+search_installs() {
+    local where=("$HOME") root
+    local user="${USER:-$(id -un)}"
+    for root in /run/media/"$user" /media/"$user" /mnt; do [ -d "$root" ] && where+=("$root"); done
+    find "${where[@]}" -maxdepth 6 \( -name .cache -o -path "$HOME/.local/share/Trash" \) -prune -o \
+        -type d -name "YARG Installs" -print 2>/dev/null | while IFS= read -r root; do installs_under "$root"; done | awk '!seen[$0]++'
 }
 
 tag_of() { cat "$(dirname "$1")/tag.txt" 2>/dev/null | tr -d '[:space:]' || true; }
@@ -135,10 +157,11 @@ plugin_installed() { bepinex_installed "$1" && [ -f "$1/BepInEx/plugins/$PLUGIN/
 
 # Points run_bepinex.sh (which starts the game with BepInEx loaded) at YARG.
 set_executable() { # folder
-    local script="$1/run_bepinex.sh"
-    sed "s/^executable_name=.*/executable_name=\"YARG.x86_64\"/" "$script" > "$script.tmp"
+    local script="$1/run_bepinex.sh" exe=YARG.x86_64
+    [ -f "$1/$exe" ] || exe=YARG
+    sed "s/^executable_name=.*/executable_name=\"$exe\"/" "$script" > "$script.tmp"
     mv -f "$script.tmp" "$script"
-    chmod +x "$script" "$1/YARG.x86_64"
+    chmod +x "$script" "$1/$exe"
 }
 
 # ------------------------------------------------------------ install
@@ -338,7 +361,7 @@ run_auto() {
 run_play() { # folder, then YARG's own arguments
     local t="$1"
     shift
-    [ "$(game_kind "$t")" = native ] || fail "$t doesn't contain YARG.x86_64."
+    [ "$(game_kind "$t")" = native ] || fail "$t doesn't contain YARG's Linux build."
     # In a subshell: a failed reinstall (no network for BepInEx) must not stop YARG from starting. (Not with "|| true":
     # that would switch off set -e inside it.)
     if ! plugin_installed "$t"; then
@@ -349,7 +372,9 @@ run_play() { # folder, then YARG's own arguments
         set -e
     fi
     cd "$t"
-    if bepinex_installed "$t"; then ./run_bepinex.sh "$@"; else ./YARG.x86_64 "$@"; fi || true
+    local exe=./YARG.x86_64
+    [ -f "$exe" ] || exe=./YARG
+    if bepinex_installed "$t"; then ./run_bepinex.sh "$@"; else "$exe" "$@"; fi || true
     snapshot "$t" || true
 }
 
@@ -386,6 +411,17 @@ if [ $# -ge 1 ]; then
 else
     found=()
     while IFS= read -r dir; do found+=("$dir"); done < <(find_installs)
+    if [ ${#found[@]} -eq 0 ]; then
+        echo "The YARC Launcher's usual folders have no YARG installs. Looking for them in your home folder and drives..."
+        while IFS= read -r dir; do found+=("$dir"); done < <(search_installs)
+    fi
+    if [ ${#found[@]} -eq 0 ]; then
+        echo "No YARG installs found. In the YARC Launcher, the install folder is in Settings."
+        ask "Paste or drag in the YARG folder (or the launcher's install folder) and press Enter: " picked
+        picked="${picked%\'}"; picked="${picked#\'}"; picked="${picked%\"}"; picked="${picked#\"}"
+        picked="${picked/#\~/$HOME}"
+        [ -n "$picked" ] && while IFS= read -r dir; do found+=("$dir"); done < <(installs_under "$picked")
+    fi
     if [ ${#found[@]} -eq 1 ]; then
         targets=("${found[0]}")
     elif [ ${#found[@]} -gt 1 ]; then
@@ -398,13 +434,17 @@ else
             targets=("${found[$((choice - 1))]}")
         else fail "\"$choice\" isn't one of the choices. Nothing was changed."; fi
     else
-        fail "No YARC Launcher installs of YARG were found. Run: bash install.sh \"/path/to/your/YARG folder\""
+        fail "No YARG installs were found there. Run: bash install.sh \"/path/to/your/YARG folder\" (the folder with YARG.x86_64)"
     fi
 fi
 
-for t in "${targets[@]}"; do
-    [ "$(game_kind "$t")" != none ] || fail "$t doesn't contain YARG.x86_64 or YARG.exe."
-done
+# A folder given on the command line can also be the launcher's install folder: every version in it.
+if [ $# -ge 1 ] && [ "$(game_kind "${targets[0]}")" = none ]; then
+    given="${targets[0]}"
+    targets=()
+    while IFS= read -r dir; do targets+=("$dir"); done < <(installs_under "$given")
+    [ ${#targets[@]} -gt 0 ] || fail "$given doesn't contain YARG.x86_64 or YARG.exe, or YARG installs from the launcher."
+fi
 
 if [ "$MODE" = uninstall ]; then
     for t in "${targets[@]}"; do uninstall_from "$t"; done

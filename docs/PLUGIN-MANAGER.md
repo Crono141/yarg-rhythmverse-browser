@@ -17,7 +17,7 @@ The YARC Launcher replaces the whole YARG folder on every update, which removes 
 
 YargNetplay's installers (MIT, `installer/install.sh` and `install.ps1`) already do the hard parts for one plugin:
 
-- find launcher installs and their versions, including a moved download location (`download_location` in the launcher's `Launcher/settings.json`);
+- find launcher installs and their versions, including a moved download location (`downloadLocation` in the launcher's `settings.json` in `~/.config/in.yarg.launcher` or `%APPDATA%\in.yarg.launcher`; the Flatpak's under `~/.var/app/in.yarg.launcher`);
 - install BepInEx per platform: Linux `run_bepinex.sh` plus a menu shortcut, Windows `winhttp.dll`, Wine/Proton `WINEDLLOVERRIDES`;
 - **auto-reinstall:** a systemd user path unit watching each install's folder and `tag.txt` (Linux), a per-user scheduled task with a file watcher (Windows), or a launchd agent (macOS). A timer catches missed changes, and it waits until the launcher has stopped writing for 10 seconds before reinstalling.
 
