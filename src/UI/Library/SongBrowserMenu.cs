@@ -654,7 +654,7 @@ namespace YargSongBrowser.UI.Library
             var installed = Services.Index?.Find(song);
             string folder = installed?.Folder;
             Notify.Warning($"YARG can't play this download of {song.Title}: {Downloads.BadSongsFile.Short(folder != null ? DownloadLibrary.CantPlayReason(folder) : null)}.");
-            string search = (song.Artist + " " + song.Title).Trim();
+            string search = StoreSearch.ForOtherCharts(song.Artist, song.Title);
             _popup.Show("Can't Play", () =>
             {
                 var items = new List<BrowserPopup.Item> { new BrowserPopup.Item("Download Again", () => DownloadAgain(song)) };

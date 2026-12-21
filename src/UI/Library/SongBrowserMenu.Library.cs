@@ -777,7 +777,7 @@ namespace YargSongBrowser.UI.Library
         /// <summary>Find Other Charts: the browser, searching both stores for the same artist and title.</summary>
         private void AddOtherCharts(List<BrowserPopup.Item> items, Sources.SongFile song)
         {
-            string search = (song.Artist + " " + song.Title).Trim();
+            string search = StoreSearch.ForOtherCharts(song.Artist, song.Title);
             if (search.Length < 3) return;
             items.Add(new BrowserPopup.Item("Find Other Charts", () => StartCoroutine(NextFrame(() =>
             {
