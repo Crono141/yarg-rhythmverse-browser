@@ -197,8 +197,9 @@ namespace YargSongBrowser.Game
                 bool canSkip = await Task.Run(() => finder.CanSkip);
                 if (!canSkip)
                 {
-                    Notify.Warning("Your chvideo can't leave a video out, so it would pick the same one. Set Up Music Videos " +
-                                   "(More Options) installs one that can, or use Delete Video.");
+                    // Asked there and then: the Song Browser's own tools have a chvideo that can.
+                    UI.Library.SongBrowserMenu.AskVideoSetup(
+                        $"Your chvideo can't leave a video out, so it would pick the same one. Set up the Song Browser's own video tools ({VideoTools.SizeText}, once)?");
                     return;
                 }
                 var known = Choices.VideoFor(song.Key);

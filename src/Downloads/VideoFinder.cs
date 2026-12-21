@@ -279,20 +279,21 @@ namespace YargSongBrowser.Downloads
 
         private static string QueueKey(string folder, string subName) => string.IsNullOrEmpty(subName) ? folder : folder + "|" + subName;
 
-        private bool? _canSkip;
+        private bool _canSkip;
 
         /// <summary>
         /// Whether this chvideo can leave chosen videos out (--skip-video), which Find Different Video needs. Asked of
-        /// chvideo once (its help text), off the main thread.
+        /// chvideo (its help text) until it says yes, off the main thread.
         /// </summary>
         public bool CanSkip
         {
             get
             {
-                if (_canSkip is bool known) return known;
+                // Only a yes is kept: a chvideo upgraded meanwhile (uv tool install ...) is noticed without a restart.
+                if (_canSkip) return true;
                 try { _canSkip = Chvideo.HelpListsSkip(RunProgram(_executable, new[] { "auto", "--help" })); }
                 catch (Exception) { _canSkip = false; }
-                return _canSkip.Value;
+                return _canSkip;
             }
         }
 

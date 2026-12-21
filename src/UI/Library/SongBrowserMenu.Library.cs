@@ -765,26 +765,32 @@ namespace YargSongBrowser.UI.Library
         private static bool _pendingVideoSetup;
 
         /// <summary>Asks whether to set up the music video tools: on the page if it's showing, else opens it to ask there.</summary>
-        public static void AskVideoSetup()
+        /// <param name="question">Another wording of the question, when there's a reason to ask (a chvideo that can't skip).</param>
+        public static void AskVideoSetup(string question = null)
         {
             var page = FindAnyObjectByType<SongBrowserMenu>(FindObjectsInactive.Exclude);
             if (page != null && page.isActiveAndEnabled)
             {
-                page.ShowVideoSetup();
+                page.ShowVideoSetup(question);
                 return;
             }
             _pendingVideoSetup = true;
+            _pendingVideoQuestion = question;
             OpenLibrary(DefaultView());
         }
 
-        private void ShowVideoSetup()
+        private static string _pendingVideoQuestion;
+
+        private void ShowVideoSetup() => ShowVideoSetup(null);
+
+        private void ShowVideoSetup(string question)
         {
             if (VideoToolsSetup.Running)
             {
                 Notify.Info("The music video tools are still being set up.");
                 return;
             }
-            _popup.Show(VideoToolsSetup.Question, () => new[]
+            _popup.Show(question ?? VideoToolsSetup.Question, () => new[]
             {
                 new BrowserPopup.Item("Set Up", VideoToolsSetup.Start),
                 new BrowserPopup.Item("Not Now", VideoToolsSetup.Decline),

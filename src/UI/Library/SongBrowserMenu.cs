@@ -252,7 +252,9 @@ namespace YargSongBrowser.UI.Library
             if (_pendingVideoSetup)
             {
                 _pendingVideoSetup = false;
-                StartCoroutine(NextFrame(ShowVideoSetup));
+                string question = _pendingVideoQuestion;
+                _pendingVideoQuestion = null;
+                StartCoroutine(NextFrame(() => ShowVideoSetup(question)));
             }
         }
 
