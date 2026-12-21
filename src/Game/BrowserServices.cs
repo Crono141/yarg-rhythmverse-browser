@@ -85,6 +85,10 @@ namespace YargSongBrowser.Game
         private RbCon2YargConverter _conConverter;
         private bool _conConverterProbed;
 
+        /// <summary>Failed and cancelled downloads, kept between sessions for the Downloads screen and retrying.</summary>
+        public DownloadHistory History { get; } =
+            new DownloadHistory(Path.Combine(BepInEx.Paths.CachePath, "YargSongBrowser", "download-history.json"));
+
         private VideoFinder _videoFinder;
         private string _videoFinderFor;
 
@@ -162,7 +166,8 @@ namespace YargSongBrowser.Game
             var (queue, index) = await Task.Run(() =>
             {
                 var idx = new InstalledIndex(root);
-                var installer = new Installer(root, EnsureConverter(), msg => Plugin.Log.LogInfo(msg));
+                var installer = new Installer(root, EnsureConverter(), msg => Plugin.Log.LogInfo(msg),
+                    bundledVideo: _ => Plugin.VideoBackgrounds.Value);
                 return (new DownloadQueue(Sources, installer, idx, WorkFolder), idx);
             });
             var old = Queue;
@@ -192,7 +197,8 @@ namespace YargSongBrowser.Game
         /// <summary>Raised on the queue's worker threads.</summary>
         private void OnChanged(DownloadItem item)
         {
-            if (item.IsFinished) _finished.Enqueue(item);
+            // Installed isn't finished: the game still finds its video and scans it, starting from here.
+            if (item.State == DownloadState.Installed || item.IsFinished) _finished.Enqueue(item);
         }
 
         /// <summary>Items that finished since the last call, for toasts. Main thread.</summary>

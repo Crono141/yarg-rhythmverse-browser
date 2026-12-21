@@ -205,15 +205,9 @@ namespace YargSongBrowser.Tests
             Con(folder, "MyPack_rb3con");
             string work = Path.Combine(_root, "work");
             var finder = new VideoFinder(fake, Path.Combine(_root, "logs"), inFlatpak: false, con, work);
-            Assert.True(finder.Enqueue(folder, "Pack", new VideoSettings()));
-
-            var results = new List<VideoResult>();
-            var deadline = DateTime.UtcNow.AddSeconds(20);
-            while (results.Count < 2 && DateTime.UtcNow < deadline)
-            {
-                if (finder.TakeFinished(out var r)) results.Add(r);
-                else Thread.Sleep(20);
-            }
+            var run = finder.FindAsync(folder, "Pack", new VideoSettings());
+            Assert.True(run.Wait(TimeSpan.FromSeconds(20)));
+            var results = run.Result;
 
             Assert.Equal(2, results.Count);
             var floyd = results.Single(r => r.Name == "Pink Floyd - Wish You Were Here");
@@ -230,15 +224,9 @@ namespace YargSongBrowser.Tests
                 File.ReadAllBytes(Path.Combine(folder, "MyPack_rb3con")).Take(4).ToArray()); // the CON is untouched
 
             // Run again: the song with a video is skipped, and only the encrypted one is tried.
-            Assert.True(finder.Enqueue(folder, "Pack", new VideoSettings()));
-            results.Clear();
-            deadline = DateTime.UtcNow.AddSeconds(20);
-            while (results.Count < 1 && DateTime.UtcNow < deadline)
-            {
-                if (finder.TakeFinished(out var r)) results.Add(r);
-                else Thread.Sleep(20);
-            }
-            Assert.Equal("Journey - Don't Stop Believin'", Assert.Single(results).Name);
+            run = finder.FindAsync(folder, "Pack", new VideoSettings());
+            Assert.True(run.Wait(TimeSpan.FromSeconds(20)));
+            Assert.Equal("Journey - Don't Stop Believin'", Assert.Single(run.Result).Name);
         }
     }
 }

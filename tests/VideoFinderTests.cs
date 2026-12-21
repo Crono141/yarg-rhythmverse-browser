@@ -126,20 +126,19 @@ namespace YargSongBrowser.Tests
             var finder = new VideoFinder(fake, Path.Combine(_root, "logs"), inFlatpak: false);
             var settings = new VideoSettings { AllowFanUploads = true, MinHeight = 720 };
 
-            Assert.True(finder.Enqueue(found, "A - Found Song", settings));
-            Assert.True(finder.Enqueue(nothing, "B - Nothing Song", settings));
-            Assert.True(finder.Enqueue(sng, "C - Packed", settings));
-
-            var results = new List<VideoResult>();
-            var deadline = DateTime.UtcNow.AddSeconds(20);
-            while (results.Count < 3 && DateTime.UtcNow < deadline)
+            var tasks = new[]
             {
-                if (finder.TakeFinished(out var r)) results.Add(r);
-                else Thread.Sleep(20);
-            }
+                finder.FindAsync(found, "A - Found Song", settings),
+                finder.FindAsync(nothing, "B - Nothing Song", settings),
+                finder.FindAsync(sng, "C - Packed", settings),
+            };
+            Assert.Same(tasks[0], finder.FindAsync(found, "A - Found Song", settings)); // asking again: the same task
+            Assert.True(System.Threading.Tasks.Task.WaitAll(tasks, TimeSpan.FromSeconds(20)));
+            var results = tasks.SelectMany(t => t.Result).ToList();
 
             Assert.Equal(3, results.Count);
             Assert.Equal(0, finder.Pending);
+            Assert.False(finder.IsQueued(found));
             var a = results.Single(r => r.Folder == found);
             Assert.True(a.Added);
             Assert.Equal(new[] { "auto", found, "--yes", "--allow-unofficial", "--min-height", "720" },

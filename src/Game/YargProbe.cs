@@ -39,6 +39,10 @@ namespace YargSongBrowser.Game
         [MethodImpl(MethodImplOptions.NoInlining)]
         public static string DataFolder() => PathHelper.PersistentDataPath;
 
+        /// <summary>YARG's own song cache, rewritten by each full rescan.</summary>
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        public static string SongCachePath() => PathHelper.SongCachePath;
+
         /// <summary>
         /// The library's song list as YARG holds it: a new array after each rescan, so the reference says whether it
         /// changed. Main thread.

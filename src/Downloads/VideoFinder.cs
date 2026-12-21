@@ -187,8 +187,8 @@ namespace YargSongBrowser.Downloads
 
     /// <summary>
     /// Finds music videos for downloaded songs with chvideo, one song at a time and off Unity's main thread, at a low
-    /// process priority so a song being played isn't starved of CPU. Results wait in <see cref="TakeFinished"/> for the
-    /// main thread.
+    /// process priority so a song being played isn't starved of CPU. <see cref="FindAsync"/>'s task completes with the
+    /// results (one per song: a CON may hold several), on a worker thread.
     ///
     /// An unpacked chart folder is handed to chvideo as it is. A packed Rock Band CON can't be: chvideo reads a song.ini
     /// folder with Ogg stems. So for each song in the CON without a video, its audio is copied out of its mogg (only
@@ -204,8 +204,8 @@ namespace YargSongBrowser.Downloads
         private readonly string _workRoot;
         private readonly string _ffmpeg;
         private readonly SemaphoreSlim _one = new SemaphoreSlim(1, 1);
-        private readonly ConcurrentQueue<VideoResult> _finished = new ConcurrentQueue<VideoResult>();
-        private readonly ConcurrentDictionary<string, bool> _queued = new ConcurrentDictionary<string, bool>(StringComparer.Ordinal);
+        private readonly ConcurrentDictionary<string, Task<List<VideoResult>>> _queued =
+            new ConcurrentDictionary<string, Task<List<VideoResult>>>(StringComparer.Ordinal);
 
         /// <param name="conFiles">Reads files inside CONs; null leaves CONs without videos.</param>
         /// <param name="ffmpeg">FFmpeg, which chvideo needs too, to mix a CON song's multitrack audio down to mono.</param>
@@ -229,17 +229,30 @@ namespace YargSongBrowser.Downloads
         /// <summary>How many songs are waiting or being worked on.</summary>
         public int Pending => _queued.Count;
 
-        public bool TakeFinished(out VideoResult result) => _finished.TryDequeue(out result);
+        /// <summary>Whether this folder is waiting or being worked on.</summary>
+        public bool IsQueued(string folder) => _queued.ContainsKey(folder);
 
-        /// <summary>Queues a song folder. False if it's already queued.</summary>
-        public bool Enqueue(string folder, string name, VideoSettings settings)
+        /// <summary>
+        /// Queues a song folder and completes when it's been done: one result per song looked at. Asking again for a
+        /// folder already queued gives the same task.
+        /// </summary>
+        public Task<List<VideoResult>> FindAsync(string folder, string name, VideoSettings settings)
         {
-            if (!_queued.TryAdd(folder, true)) return false;
-            _ = Task.Run(() => RunAsync(folder, name, settings));
-            return true;
+            var started = new TaskCompletionSource<bool>();
+            var task = _queued.GetOrAdd(folder, _ => RunAfter(started.Task, folder, name, settings));
+            started.TrySetResult(true);
+            return task;
         }
 
-        private async Task RunAsync(string folder, string name, VideoSettings settings)
+        // Started only once the task is in the dictionary, so a fast run can't remove it before it's added.
+        private async Task<List<VideoResult>> RunAfter(Task started, string folder, string name, VideoSettings settings)
+        {
+            await started.ConfigureAwait(false);
+            await Task.Yield();
+            return await RunAsync(folder, name, settings).ConfigureAwait(false);
+        }
+
+        private async Task<List<VideoResult>> RunAsync(string folder, string name, VideoSettings settings)
         {
             var results = new List<VideoResult>();
             await _one.WaitAsync().ConfigureAwait(false);
@@ -253,7 +266,7 @@ namespace YargSongBrowser.Downloads
                     result.LogFile = WriteLog(name, output);
                     result.Added = SongVideos.FoldersMissingVideo(folder).Count == 0;
                     if (!result.Added) result.Reason = Chvideo.FailureReason(output);
-                    return;
+                    return results;
                 }
 
                 var cons = _conFiles != null ? ConVideos.ConsIn(folder) : new List<string>();
@@ -276,8 +289,8 @@ namespace YargSongBrowser.Downloads
             {
                 _one.Release();
                 _queued.TryRemove(folder, out _);
-                foreach (var result in results) _finished.Enqueue(result);
             }
+            return results;
         }
 
         /// <summary>Every song in one CON that has no video yet: one result each.</summary>

@@ -36,6 +36,14 @@ namespace YargSongBrowser.Game
         private static readonly string Folder = Path.Combine(BepInEx.Paths.CachePath, "YargSongBrowser");
         private static string CachePath => Path.Combine(Folder, "downloads-songcache.bin");
         private static string BadSongsPath => Path.Combine(Folder, "downloads-badsongs.txt");
+        private static string ChangedPath => Path.Combine(Folder, "downloads-changed.txt");
+
+        // Song folders whose files changed after YARG may have listed them (a music video added: chvideo rewrites
+        // song.ini). YARG refuses to load a song whose song.ini changed since it was scanned (YARG.Core's
+        // UnpackedIniEntry.GetChartData checks the file's last write time), and the song's hash doesn't change, so the
+        // library's old entry has to be swapped for this scan's. Kept until YARG's own full rescan has caught up: its
+        // songcache.bin is newer than the change.
+        private static Dictionary<string, DateTime> _changed;
 
         private static List<SongEntry> _songs = new List<SongEntry>();
         private static readonly List<SongEntry> Injected = new List<SongEntry>();
@@ -65,6 +73,82 @@ namespace YargSongBrowser.Game
         }
 
         // ------------------------------------------------------------ scanning
+
+        /// <summary>
+        /// Notes that a song folder's files changed (a music video was added), so its library entry is replaced by the
+        /// next scan's even though its hash is the same. Call <see cref="RescanAsync"/> afterwards.
+        /// </summary>
+        public static void MarkChanged(string folder)
+        {
+            if (string.IsNullOrEmpty(folder)) return;
+            LoadChanged();
+            _changed[folder] = DateTime.UtcNow;
+            SaveChanged();
+        }
+
+        private static void LoadChanged()
+        {
+            if (_changed != null) return;
+            _changed = new Dictionary<string, DateTime>(StringComparer.Ordinal);
+            try
+            {
+                if (!File.Exists(ChangedPath)) return;
+                foreach (string line in File.ReadAllLines(ChangedPath))
+                {
+                    int tab = line.IndexOf('\t');
+                    if (tab > 0 && long.TryParse(line.Substring(0, tab), out long ticks))
+                        _changed[line.Substring(tab + 1)] = new DateTime(ticks, DateTimeKind.Utc);
+                }
+            }
+            catch (Exception e)
+            {
+                Plugin.Log.LogWarning($"Couldn't read {ChangedPath}: {e.Message}");
+            }
+        }
+
+        private static void SaveChanged()
+        {
+            try
+            {
+                Directory.CreateDirectory(Folder);
+                File.WriteAllLines(ChangedPath, _changed.Select(c => c.Value.Ticks + "\t" + c.Key));
+            }
+            catch (Exception e)
+            {
+                Plugin.Log.LogWarning($"Couldn't write {ChangedPath}: {e.Message}");
+            }
+        }
+
+        /// <summary>Forgets changes that YARG's own song cache, rewritten by a full rescan since, already has.</summary>
+        private static void ForgetChangesYargHas()
+        {
+            LoadChanged();
+            if (_changed.Count == 0) return;
+            DateTime cache;
+            try
+            {
+                string path = YargProbe.SongCachePath();
+                if (string.IsNullOrEmpty(path) || !File.Exists(path)) return;
+                cache = File.GetLastWriteTimeUtc(path);
+            }
+            catch (Exception)
+            {
+                return;
+            }
+            int before = _changed.Count;
+            foreach (var folder in _changed.Where(c => c.Value < cache).Select(c => c.Key).ToList()) _changed.Remove(folder);
+            if (_changed.Count != before) SaveChanged();
+        }
+
+        /// <summary>This scan's songs in folders whose files changed: they replace whatever the library holds for them.</summary>
+        private static HashSet<SongEntry> ChangedSongs()
+        {
+            var songs = new HashSet<SongEntry>();
+            if (_changed == null || _changed.Count == 0) return songs;
+            foreach (var song in _songs)
+                if (_changed.Keys.Any(folder => DownloadFolderRules.IsSameOrInside(song.ActualLocation, folder))) songs.Add(song);
+            return songs;
+        }
 
         /// <summary>The reason YARG gave for the download in <paramref name="folder"/>, if it couldn't become a song.</summary>
         public static string CantPlayReason(string folder) => _bad.Count == 0 ? null : BadSongsFile.ReasonFor(_bad, folder);
@@ -103,6 +187,7 @@ namespace YargSongBrowser.Game
                     var songs = await Task.Run(() => Scan(downloadFolder, fullDirectoryPlaylists));
                     _bad = await Task.Run(() => BadSongsFile.Read(BadSongsPath));
                     _songs = songs;
+                    ForgetChangesYargHas();
                     Plugin.Log.LogInfo($"Download folder scanned: {songs.Count} songs, {_bad.Count} that YARG can't play, in {watch.ElapsedMilliseconds} ms.");
                     Refresh();
                 } while (_scanAgain);
@@ -163,6 +248,9 @@ namespace YargSongBrowser.Game
             if (byHash == null || byHash.Count == 0) return false; // not scanned yet: its own sort adds them
             foreach (var song in _songs)
                 if (!byHash.ContainsKey(song.Hash)) return true;
+            // A changed song whose library entry is still the old one (same hash, another object).
+            foreach (var song in ChangedSongs())
+                if (!byHash.TryGetValue(song.Hash, out var listed) || !listed.Contains(song)) return true;
             return false;
         }
 
@@ -205,11 +293,16 @@ namespace YargSongBrowser.Game
                     if (!mine.TryGetValue(song.ActualLocation, out var hashes)) mine[song.ActualLocation] = hashes = new HashSet<HashWrapper>();
                     hashes.Add(song.Hash);
                 }
+                // Songs whose files changed (a video added): any other entry at their place is out of date, hash or not.
+                var changed = ChangedSongs();
+                var changedPlaces = new HashSet<string>(changed.Select(s => s.ActualLocation), StringComparer.Ordinal);
                 int replaced = 0;
                 foreach (var hash in cache.Entries.Keys.ToList())
                 {
                     var list = cache.Entries[hash];
-                    int removed = list.RemoveAll(e => mine.TryGetValue(e.ActualLocation, out var fresh) && !fresh.Contains(e.Hash));
+                    int removed = list.RemoveAll(e =>
+                        (mine.TryGetValue(e.ActualLocation, out var fresh) && !fresh.Contains(e.Hash)) ||
+                        (changedPlaces.Contains(e.ActualLocation) && !changed.Contains(e)));
                     if (removed == 0) continue;
                     replaced += removed;
                     if (list.Count == 0) cache.Entries.Remove(hash);
@@ -217,8 +310,16 @@ namespace YargSongBrowser.Game
 
                 foreach (var song in _songs)
                 {
-                    if (cache.Entries.ContainsKey(song.Hash)) continue; // YARG has it (a rescan picked it up): its copy wins
-                    cache.Entries[song.Hash] = new List<SongEntry> { song };
+                    if (cache.Entries.TryGetValue(song.Hash, out var existing))
+                    {
+                        // YARG has it (a rescan picked it up): its copy wins, unless the song changed since.
+                        if (!changed.Contains(song) || existing.Contains(song)) continue;
+                        existing.Add(song);
+                    }
+                    else
+                    {
+                        cache.Entries[song.Hash] = new List<SongEntry> { song };
+                    }
                     Injected.Add(song);
                 }
                 if (Injected.Count > 0 || replaced > 0)

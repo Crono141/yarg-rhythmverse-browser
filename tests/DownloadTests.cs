@@ -267,8 +267,10 @@ namespace YargSongBrowser.Tests
         private static async Task WaitFor(DownloadItem item, int seconds = 20)
         {
             var until = DateTime.UtcNow.AddSeconds(seconds);
-            while (!item.IsFinished && DateTime.UtcNow < until) await Task.Delay(10);
-            Assert.True(item.IsFinished, $"still {item.State}");
+            // The queue's part ends at Installed; the game then finds the video and scans it (DownloadQueue.Advance).
+            bool Done() => item.IsFinished || item.State == DownloadState.Installed;
+            while (!Done() && DateTime.UtcNow < until) await Task.Delay(10);
+            Assert.True(Done(), $"still {item.State}");
         }
 
         [Fact]
@@ -290,6 +292,8 @@ namespace YargSongBrowser.Tests
             var first = queue.Enqueue(Song());
             Assert.Same(first, queue.Enqueue(Song()));
             await WaitFor(first);
+            Assert.Same(first, queue.Enqueue(Song())); // still being processed (video, scan): not queued again
+            queue.Advance(first, DownloadState.InLibrary);
             var again = queue.Enqueue(Song());
             await WaitFor(again);
             Assert.Equal(DownloadState.AlreadyInstalled, again.State);

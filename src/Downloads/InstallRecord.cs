@@ -30,6 +30,17 @@ namespace YargSongBrowser.Downloads
         [JsonProperty("page")] public string DetailUrl = "";
         [JsonProperty("downloaded_at")] public string DownloadedAt = "";
 
+        // For the Downloads screen's sidebar (1.5.0); older records don't have them.
+        [JsonProperty("album", NullValueHandling = NullValueHandling.Ignore)] public string Album;
+        [JsonProperty("album_art", NullValueHandling = NullValueHandling.Ignore)] public string AlbumArtUrl;
+        [JsonProperty("genre", NullValueHandling = NullValueHandling.Ignore)] public string Genre;
+        [JsonProperty("year", NullValueHandling = NullValueHandling.Ignore)] public long? Year;
+        [JsonProperty("length", NullValueHandling = NullValueHandling.Ignore)] public long? SongLengthSeconds;
+        [JsonProperty("origin", NullValueHandling = NullValueHandling.Ignore)] public string Origin;
+
+        /// <summary>A .sng downloaded in its copy with a video inside (Chorus Encore), which the folder doesn't show.</summary>
+        [JsonProperty("bundled_video", NullValueHandling = NullValueHandling.Ignore)] public bool? BundledVideo;
+
         /// <summary>
         /// True when a CON download was converted into YARG's extracted layout by the colocated
         /// RbCon2Yarg library (external processing - docs/LIBRARY.md). Absent for anything that
@@ -60,7 +71,44 @@ namespace YargSongBrowser.Downloads
             SizeBytes = song.SizeBytes,
             DetailUrl = song.DetailUrl,
             DownloadedAt = now.ToUniversalTime().ToString("yyyy-MM-dd'T'HH:mm:ss'Z'"),
+            Album = song.Album,
+            AlbumArtUrl = song.AlbumArtUrl,
+            Genre = song.Genre,
+            Year = song.Year,
+            SongLengthSeconds = song.SongLengthSeconds,
+            Origin = song.Origin,
         };
+
+        /// <summary>The song as far as the record knows it, for showing a download made in an earlier session.</summary>
+        public SongFile ToSongFile() => new SongFile
+        {
+            Source = Source,
+            FileId = FileId,
+            SongId = SongId,
+            Title = Title,
+            Artist = Artist,
+            Charter = Charter,
+            GameFormat = GameFormat,
+            IsCon = string.Equals(Payload, nameof(PayloadKind.Con), StringComparison.Ordinal) ? true : (bool?) null,
+            FileUpdated = FileUpdated,
+            SizeBytes = SizeBytes,
+            DetailUrl = DetailUrl,
+            GameFileHash = GameFileHash,
+            GameplayFileHash = GameplayFileHash,
+            Album = Album ?? "",
+            AlbumArtUrl = AlbumArtUrl ?? "",
+            Genre = Genre ?? "",
+            Year = Year,
+            SongLengthSeconds = SongLengthSeconds,
+            Origin = Origin ?? "",
+        };
+
+        /// <summary>When it was downloaded (UTC), if the record says.</summary>
+        public DateTime? DownloadedAtUtc =>
+            DateTime.TryParse(DownloadedAt, System.Globalization.CultureInfo.InvariantCulture,
+                System.Globalization.DateTimeStyles.AdjustToUniversal | System.Globalization.DateTimeStyles.AssumeUniversal, out var at)
+                ? at
+                : (DateTime?) null;
 
         public void Write(string folder) =>
             File.WriteAllText(Path.Combine(folder, FileName), JsonConvert.SerializeObject(this, Formatting.Indented));

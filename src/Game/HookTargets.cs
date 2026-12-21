@@ -51,6 +51,9 @@ namespace YargSongBrowser.Game
         /// <summary>YARG's toasts, for download notifications.</summary>
         public const string Toasts = "Toasts";
 
+        /// <summary>The plugin's own help-bar labels, added to YARG's translations. Without it they use YARG's own words.</summary>
+        public const string Labels = "Labels";
+
         /// <summary>Reading files inside packed CONs, to give their songs music videos. Without it CONs get none.</summary>
         public const string ConVideos = "ConVideos";
 
@@ -193,6 +196,8 @@ namespace YargSongBrowser.Game
             new HookTarget(Toasts, "YARG.Menu.Persistent.ToastManager", "ToastSuccess", MemberKind.Method),
             new HookTarget(Toasts, "YARG.Menu.Persistent.ToastManager", "ToastWarning", MemberKind.Method),
             new HookTarget(Toasts, "YARG.Menu.Persistent.ToastManager", "ToastError", MemberKind.Method),
+            // YARG's translation table, for the Downloads screen's help-bar labels.
+            new HookTarget(Labels, "YARG.Localization.LocalizationManager", "_localizationMap", MemberKind.Field),
             // YARG's own CON reader: the file list and a stream for one file (docs/VIDEOS.md, "CONs").
             new HookTarget(ConVideos, "YARG.Core.IO.CONFile", "TryParseListings", MemberKind.Method),
             new HookTarget(ConVideos, "YARG.Core.IO.CONFile", "FindListing", MemberKind.Method),

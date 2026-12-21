@@ -51,12 +51,19 @@ namespace YargSongBrowser.Downloads
         /// <param name="songsRoot">The download folder.</param>
         /// <param name="conConverter">The external-processing hook for CON files, or null (CONs are stored as they are).</param>
         /// <param name="log">Optional one-line diagnostics (the plugin passes its logger).</param>
-        public Installer(string songsRoot, IConConverter conConverter = null, Action<string> log = null)
+        /// <param name="bundledVideo">
+        /// Whether a .sng was downloaded in its copy with a video inside (Chorus Encore's "Download Video Backgrounds"),
+        /// recorded so the Downloads screen can say the song has a video.
+        /// </param>
+        public Installer(string songsRoot, IConConverter conConverter = null, Action<string> log = null, Func<SongFile, bool> bundledVideo = null)
         {
             _root = Path.GetFullPath(songsRoot);
             _conConverter = conConverter;
             _log = log;
+            _bundledVideo = bundledVideo;
         }
+
+        private readonly Func<SongFile, bool> _bundledVideo;
 
         public InstallResult Install(string payloadPath, SongFile song, CancellationToken cancel = default)
         {
@@ -94,6 +101,7 @@ namespace YargSongBrowser.Downloads
 
                 cancel.ThrowIfCancellationRequested();
                 var record = InstallRecord.For(song, kind, DateTime.UtcNow);
+                if (kind == PayloadKind.Sng && song.HasVideo && _bundledVideo?.Invoke(song) == true) record.BundledVideo = true;
                 if (con != null && con.Converted)
                 {
                     record.Converted = true;

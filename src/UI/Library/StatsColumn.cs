@@ -8,6 +8,7 @@ using UnityEngine.UI;
 using YARG.Menu.Data;
 using YARG.Menu.ListMenu;
 using YARG.Menu.MusicLibrary;
+using YargSongBrowser.Browse;
 using Object = UnityEngine.Object;
 
 namespace YargSongBrowser.UI.Library
@@ -32,16 +33,18 @@ namespace YargSongBrowser.UI.Library
 
         private readonly Sprite _heart;
         private readonly Sprite _arrow;
+        private readonly Sprite _film;
         private static readonly Dictionary<string, Sprite> StoreIcons = new Dictionary<string, Sprite>(StringComparer.Ordinal);
         private readonly Dictionary<SongView, Cells> _cells = new Dictionary<SongView, Cells>();
 
         private sealed class Cells
         {
             public GameObject Root;
-            public TextMeshProUGUI Thanks, Downloads;
-            public Image ThanksIcon, DownloadsIcon, Store;
+            public TextMeshProUGUI Thanks, Downloads, Status;
+            public Image ThanksIcon, DownloadsIcon, Video, Store;
             public ViewType Shown;
             public bool ShownSelected;
+            public string ShownStatus;
         }
 
         /// <param name="rowPrefab">YARG's SongView prefab, for its filled favorite heart.</param>
@@ -49,6 +52,7 @@ namespace YargSongBrowser.UI.Library
         {
             _heart = AccessTools.Field(typeof(SongView), "_favouriteFilled")?.GetValue(rowPrefab) as Sprite;
             _arrow = DrawArrow();
+            _film = DrawFilmstrip();
         }
 
         /// <summary>Adds the column to new pooled rows and refreshes rows whose item changed. Main thread, every frame.</summary>
@@ -66,10 +70,14 @@ namespace YargSongBrowser.UI.Library
 
                 var shown = ShownType(row);
                 bool isSelected = shown != null && shown == selected;
-                if (shown == cells.Shown && isSelected == cells.ShownSelected) continue;
+                // A download's status changes while its row stays the same item.
+                string status = (shown as DownloadRowType)?.Status;
+                if (shown == cells.Shown && isSelected == cells.ShownSelected && status == cells.ShownStatus) continue;
                 cells.Shown = shown;
                 cells.ShownSelected = isSelected;
-                Show(cells, shown as SongRowType, isSelected);
+                cells.ShownStatus = status;
+                if (shown is DownloadRowType download) ShowDownload(cells, download, isSelected);
+                else Show(cells, shown as SongRowType, isSelected);
             }
         }
 
@@ -77,6 +85,12 @@ namespace YargSongBrowser.UI.Library
         {
             cells.Root.SetActive(row != null);
             if (row == null) return;
+            cells.Status.gameObject.SetActive(false);
+            cells.Video.gameObject.SetActive(false);
+            cells.Thanks.gameObject.SetActive(true);
+            cells.Downloads.gameObject.SetActive(true);
+            cells.ThanksIcon.gameObject.SetActive(cells.ThanksIcon.sprite != null);
+            cells.DownloadsIcon.gameObject.SetActive(cells.DownloadsIcon.sprite != null);
 
             var color = selected ? MenuData.Colors.TrackSelectedSecondary : MenuData.Colors.TrackDefaultSecondary;
             cells.Thanks.text = Count(row.Song.Thanks);
@@ -84,6 +98,29 @@ namespace YargSongBrowser.UI.Library
             cells.Thanks.color = cells.Downloads.color = color;
             cells.ThanksIcon.color = cells.DownloadsIcon.color = color;
             var store = StoreIcon(row.Song.Source);
+            cells.Store.sprite = store;
+            cells.Store.enabled = store != null;
+        }
+
+        /// <summary>The Downloads screen's column: the status in its color, a filmstrip when the song has a video, the store.</summary>
+        private void ShowDownload(Cells cells, DownloadRowType row, bool selected)
+        {
+            cells.Root.SetActive(true);
+            cells.Thanks.gameObject.SetActive(false);
+            cells.Downloads.gameObject.SetActive(false);
+            cells.ThanksIcon.gameObject.SetActive(false);
+            cells.DownloadsIcon.gameObject.SetActive(false);
+
+            string tone = row.Tone > 0 ? SongRow.Good : row.Tone < 0 ? SongRow.Bad : SongRow.Muted;
+            cells.Status.gameObject.SetActive(true);
+            cells.Status.text = $"<color={tone}>{SongRow.Escape(row.Status)}</color>";
+
+            var color = selected ? MenuData.Colors.TrackSelectedSecondary : MenuData.Colors.TrackDefaultSecondary;
+            cells.Video.sprite = _film;
+            cells.Video.color = color;
+            cells.Video.gameObject.SetActive(row.HasVideo && _film != null);
+
+            var store = StoreIcon(row.Entry.Song.Source);
             cells.Store.sprite = store;
             cells.Store.enabled = store != null;
         }
@@ -152,10 +189,18 @@ namespace YargSongBrowser.UI.Library
                 layout.childForceExpandWidth = layout.childForceExpandHeight = false;
 
                 var cells = new Cells { Root = root };
+                cells.Status = Number(root.transform, font);
+                cells.Status.alignment = TextAlignmentOptions.MidlineRight;
+                cells.Status.richText = true;
+                var statusWidth = cells.Status.GetComponent<LayoutElement>();
+                statusWidth.minWidth = statusWidth.preferredWidth = 170;
+                cells.Status.gameObject.SetActive(false);
                 cells.ThanksIcon = Icon(root.transform, _heart);
                 cells.Thanks = Number(root.transform, font);
                 cells.DownloadsIcon = Icon(root.transform, _arrow);
                 cells.Downloads = Number(root.transform, font);
+                cells.Video = Icon(root.transform, _film);
+                cells.Video.gameObject.SetActive(false);
                 cells.Store = Icon(root.transform, null, StoreIconSize); // in its own colors, not tinted
                 cells.Store.gameObject.SetActive(true);
                 root.SetActive(false);
@@ -200,6 +245,49 @@ namespace YargSongBrowser.UI.Library
             var element = go.AddComponent<LayoutElement>();
             element.minWidth = element.preferredWidth = 72;
             return text;
+        }
+
+        /// <summary>
+        /// A white filmstrip (a band with a row of sprocket holes along each edge and two frames between), antialiased,
+        /// tinted by the Image's color: the Downloads screen's mark for a song that has a video.
+        /// </summary>
+        private static Sprite DrawFilmstrip()
+        {
+            const int size = 64, samples = 4;
+            var texture = new Texture2D(size, size, TextureFormat.RGBA32, false) { filterMode = FilterMode.Bilinear, wrapMode = TextureWrapMode.Clamp };
+            var pixels = new Color32[size * size];
+            for (int y = 0; y < size; y++)
+            for (int x = 0; x < size; x++)
+            {
+                int hits = 0;
+                for (int sy = 0; sy < samples; sy++)
+                for (int sx = 0; sx < samples; sx++)
+                {
+                    float u = (x + (sx + 0.5f) / samples) / size, v = (y + (sy + 0.5f) / samples) / size;
+                    if (InFilm(u, v)) hits++;
+                }
+                pixels[y * size + x] = new Color32(255, 255, 255, (byte) (255 * hits / (samples * samples)));
+            }
+            texture.SetPixels32(pixels);
+            texture.Apply();
+            return Sprite.Create(texture, new Rect(0, 0, size, size), new Vector2(0.5f, 0.5f), 100f);
+
+            static bool InFilm(float u, float v)
+            {
+                if (u < 0.06f || u > 0.94f || v < 0.18f || v > 0.82f) return false;
+                // Sprocket holes: five along the top edge and five along the bottom.
+                bool holeRow = (v > 0.23f && v < 0.31f) || (v > 0.69f && v < 0.77f);
+                if (holeRow)
+                {
+                    float cell = (u - 0.06f) / 0.176f;
+                    float within = cell - (float) Math.Floor(cell);
+                    if (within > 0.3f && within < 0.7f) return false;
+                }
+                // Two frames in the middle band.
+                bool frameBand = v > 0.37f && v < 0.63f;
+                if (frameBand && ((u > 0.13f && u < 0.47f) || (u > 0.53f && u < 0.87f))) return false;
+                return true;
+            }
         }
 
         /// <summary>A white "download" arrow (stem, head and a tray under it), antialiased, tinted by the Image's color.</summary>

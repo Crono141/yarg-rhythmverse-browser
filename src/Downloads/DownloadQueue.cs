@@ -13,7 +13,17 @@ namespace YargSongBrowser.Downloads
         Queued,
         Downloading,
         Installing,
+        /// <summary>
+        /// On disk; the game takes it from here (<see cref="DownloadQueue.Advance"/>): Finding Video, then Scanning, then
+        /// In Library. Not finished yet: the song isn't playable until it's been scanned.
+        /// </summary>
         Installed,
+        /// <summary>chvideo is looking for the song's music video, before the song goes into the library.</summary>
+        FindingVideo,
+        /// <summary>Being scanned into YARG's library.</summary>
+        Scanning,
+        /// <summary>Scanned: playable (or rejected by YARG's scanner, which the row then says).</summary>
+        InLibrary,
         /// <summary>Already in the songs folder; nothing was downloaded.</summary>
         AlreadyInstalled,
         /// <summary>Hosted somewhere other than its source (e.g. Google Drive): see <see cref="DownloadItem.ExternalUrl"/>.</summary>
@@ -33,6 +43,11 @@ namespace YargSongBrowser.Downloads
         public string ExternalUrl { get; internal set; }
         /// <summary>Why it failed, in words for the player.</summary>
         public string Error { get; internal set; }
+        /// <summary>What happened about a music video: "Video added", or why not. Null when none was looked for.</summary>
+        public string VideoNote { get; set; }
+        /// <summary>When it was queued, and when it last finished (UTC).</summary>
+        public DateTime QueuedAt { get; } = DateTime.UtcNow;
+        public DateTime? FinishedAt { get; internal set; }
         public int Attempts { get; internal set; }
 
         internal CancellationTokenSource Cancel;
@@ -42,7 +57,7 @@ namespace YargSongBrowser.Downloads
         /// <summary>0 to 1, or null when the size is unknown.</summary>
         public double? Progress => Total is long t && t > 0 ? Math.Min(1.0, (double) Bytes / t) : (double?) null;
 
-        public bool IsFinished => State is DownloadState.Installed or DownloadState.AlreadyInstalled or DownloadState.External
+        public bool IsFinished => State is DownloadState.InLibrary or DownloadState.AlreadyInstalled or DownloadState.External
             or DownloadState.Failed or DownloadState.Cancelled;
     }
 
@@ -253,7 +268,19 @@ namespace YargSongBrowser.Downloads
         private void Set(DownloadItem item, DownloadState state)
         {
             item.State = state;
+            if (item.IsFinished) item.FinishedAt = DateTime.UtcNow;
             Raise(item);
+        }
+
+        /// <summary>
+        /// Moves an installed item through the game's own steps: <see cref="DownloadState.FindingVideo"/>,
+        /// <see cref="DownloadState.Scanning"/>, <see cref="DownloadState.InLibrary"/>. Raises <see cref="Changed"/>.
+        /// </summary>
+        public void Advance(DownloadItem item, DownloadState state)
+        {
+            if (state != DownloadState.FindingVideo && state != DownloadState.Scanning && state != DownloadState.InLibrary)
+                throw new ArgumentOutOfRangeException(nameof(state), state, "only the steps after installing");
+            Set(item, state);
         }
 
         private void Raise(DownloadItem item)

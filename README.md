@@ -2,7 +2,7 @@
 
 A BepInEx 5 plugin for [YARG](https://github.com/YARC-Official/YARG) that adds a **Song Browser** to YARG's main menu: browse, search, preview and download songs from song sites without leaving the game, then play them straight away. It works with a guitar, drums, a gamepad, a mouse or a keyboard. Two stores: [Rhythmverse](https://rhythmverse.co) and [Chorus Encore](https://www.enchor.us).
 
-**Status: 1.4.0 (2026-12-21). Needs nightly YARG** (tested on b4513).
+**Status: 1.5.0 (2026-12-21). Needs nightly YARG** (tested on b4513).
 
 ## What it does
 
@@ -97,6 +97,20 @@ In More Options (Orange): **Find Music Videos** (on by default; it says "chvideo
 Unpacked charts and Rock Band CONs can get a video. For a CON, the plugin copies the song's audio out of it (only when the audio isn't encrypted; encrypted CONs, such as official Rock Band songs, are skipped), lets chvideo sync the video to it, and saves the video beside the CON, where YARG plays it. The CON itself isn't changed. Chorus Encore's `.sng` files can't take one; Encore charts that have a video come with it when **Download Video Backgrounds** is on. For a whole existing library, run chvideo on it directly (`chvideo auto <your songs folder>`); doing that in game would take hours. Details: [docs/VIDEOS.md](docs/VIDEOS.md).
 
 YouTube's terms of service don't allow downloading with third-party tools. The plugin doesn't download anything from YouTube itself; it starts chvideo when you've installed it and left Find Music Videos on.
+
+### The Downloads screen
+
+More Options → **Downloads** (or click a download's message) lists:
+
+- **In Progress:** queued, downloading, processing (installing and adding it to the library) and finding its video.
+- **Failed or Cancelled:** kept after YARG restarts, so you can retry them.
+- **Downloaded:** every song in your download folder, newest first.
+
+Each row shows the song and artist, then its status, a filmstrip when the song has a video, and the store it came from. The sidebar has the rest: album art and details, when it was downloaded, why it failed or why YARG can't play it, whether it has a video, and its folder. Its button does what fits: **Retry Download** for a failed one, **Find Video** for a downloaded song without one.
+
+Buttons: Green does the sidebar button's action; **Yellow** finds the selected song's video; **Blue** cancels a download that's still queued or downloading; Orange has **Find Videos for All Downloads**, **Clear Failed and Cancelled** and **Open Song Folder**; Red goes back to the Song Browser.
+
+A download is only announced once it can be played: when Find Music Videos is on, its video is found first, then it's added to the library.
 
 ### After a YARG update
 

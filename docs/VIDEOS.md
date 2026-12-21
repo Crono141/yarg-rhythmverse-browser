@@ -4,12 +4,18 @@ Since 1.3.0 (Crono141, 2026-12-21), each downloaded song that comes without a vi
 
 ## What happens
 
-1. A download finishes and is installed (`Installed`, not `AlreadyInstalled`).
-2. If **Find Music Videos** is on (`[Videos] FindForDownloads`, default on), chvideo is installed, and the song's folder holds an unpacked chart (a `song.ini`) with no video, the folder is queued (`Plugin.FindVideo`).
+1. A download finishes and is installed (`Installed`, not `AlreadyInstalled`). Since 1.5.0 that isn't the end: the game moves it on (`Plugin.ProcessDownload`, `DownloadQueue.Advance`) through **Finding Video**, then **Scanning**, then **In Library**, and only then says it's in the library.
+2. If **Find Music Videos** is on (`[Videos] FindForDownloads`, default on), chvideo is installed, and the song's folder holds an unpacked chart (a `song.ini`) or a CON without a video, chvideo runs **before the song is first added to the library** (`VideoFinder.FindAsync`, awaited).
 3. `VideoFinder` (`src/Downloads/VideoFinder.cs`) runs `chvideo auto "<song folder>" --yes [--allow-unofficial] [--min-height N]`, one song at a time, at below-normal priority, off Unity's main thread. Pointed at one song folder, `chvideo auto` treats it as a library of one song (checked with chvideo 1.x: "Library: 1 songs, 1 without a video").
 4. chvideo searches YouTube for the official music video, turns down lyric videos, covers, live versions and so on, checks by audio that the video is the chart's recording, syncs it, and saves `video.webm` (VP8, which YARG plays on every platform) in the song folder, setting `video_start_time = 0`.
 5. chvideo exits with 0 whether or not it found a video, so the plugin decides by whether the folder now has a video (`SongVideos.HasVideo`: `bg`, `background` or `video` with `.mp4`, `.mov`, `.webm` or `.mkv`, as YARG.Core's `SongEntry` looks for). The reason for a miss is chvideo's own plan line (`... -> FAILED: <reason>`).
-6. The result is a toast ("Added a music video to ..." or "No music video for ...: <reason>"). After a video is added, the download folder is rescanned into the library. chvideo's full output is kept in `BepInEx/cache/YargSongBrowser/video-logs/<song>.log`.
+6. The download folder is then scanned into the library, and one toast says the song is in the library (with its music video, if it got one). The Downloads screen's sidebar says why a song got no video. chvideo's full output is kept in `BepInEx/cache/YargSongBrowser/video-logs/<song>.log`.
+
+### Why the video comes before the scan (1.5.0)
+
+Crono141 found that a song that got its video after it was in the library wouldn't play until YARG rescanned. chvideo rewrites `song.ini` (it sets `video_start_time`), and YARG refuses to load a song whose `song.ini` changed after it was scanned: YARG.Core's `UnpackedIniEntry.GetChartData` checks the file's last write time (`AbridgedFileInfo.Validate`) and returns nothing when it differs. The song's hash doesn't change, so the plugin's library injection, which goes by hash, kept the old entry.
+
+So a new download gets its video first and is scanned after. For a song that's already in the library (**Find Video** on the Downloads screen, **Find Videos for All Downloads**), the folder is noted as changed (`DownloadLibrary.MarkChanged`, saved in `BepInEx/cache/YargSongBrowser/downloads-changed.txt`), rescanned, and the library's entry at that place is swapped for the fresh one even though its hash is the same. The note is kept across restarts until YARG's own `songcache.bin` is newer than the change (YARG's full rescan has the fresh entry by then). A CON's video lives beside it and YARG finds it when the song starts, so CONs don't need this.
 
 **Not for:** `.sng` files (Chorus Encore), which have nowhere to put a video. Chorus Encore charts that have a video come with it when **Download Video Backgrounds** is on.
 

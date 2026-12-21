@@ -105,6 +105,9 @@ namespace YargSongBrowser.Browse
                     case DownloadState.Queued:
                     case DownloadState.Downloading:
                     case DownloadState.Installing:
+                    case DownloadState.Installed:
+                    case DownloadState.FindingVideo:
+                    case DownloadState.Scanning:
                         return RowAction.Busy;
                     case DownloadState.Failed:
                         return RowAction.Retry;
@@ -117,7 +120,7 @@ namespace YargSongBrowser.Browse
                 if (installed.IsOutdated(song)) return RowAction.Update;
                 return cantPlay ? RowAction.CantPlay : RowAction.Installed;
             }
-            if (item != null && item.State == DownloadState.Installed) return RowAction.Installed;
+            if (item != null && item.State == DownloadState.InLibrary) return RowAction.Installed;
             if (library == LibraryState.SameChart) return RowAction.Installed;
             if (song.IsExternal && !Sources.FileHosts.HostLink.Parse(song.ExternalUrl).Downloadable) return RowAction.OpenExternal;
             return library == LibraryState.OtherChart ? RowAction.OtherChartInLibrary : RowAction.Download;
@@ -128,7 +131,8 @@ namespace YargSongBrowser.Browse
         {
             RowAction.Busy when item?.State == DownloadState.Downloading =>
                 item.Progress is double p ? $"{(int) (p * 100)}%" : Megabytes(item.Bytes),
-            RowAction.Busy when item?.State == DownloadState.Installing => "Installing",
+            RowAction.Busy when item?.State == DownloadState.FindingVideo => "Finding Video",
+            RowAction.Busy when item?.State is DownloadState.Installing or DownloadState.Installed or DownloadState.Scanning => "Processing",
             RowAction.Busy => "Queued",
             RowAction.Installed => "In Library",
             RowAction.Update => "Update",

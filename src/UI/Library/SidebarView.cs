@@ -42,6 +42,7 @@ namespace YargSongBrowser.UI.Library
         private readonly List<DifficultyRing> _rings = new List<DifficultyRing>();
 
         private SongFile _shown;
+        private TextMeshProUGUI _details;
         private CancellationTokenSource _artCancel;
         private Texture2D _art;
         private string _shownButton;
@@ -144,6 +145,70 @@ namespace YargSongBrowser.UI.Library
 
             _artCancel = new CancellationTokenSource();
             _ = LoadArtAsync(song, _artCancel.Token);
+        }
+
+        /// <summary>
+        /// The Downloads screen's details (date, status, why it failed, its video, its folder), shown where the difficulty
+        /// rings are, which mean nothing there. Null puts the rings back. Call after <see cref="Show"/>.
+        /// </summary>
+        public void ShowDetails(string text)
+        {
+            if (_difficultiesDisplay == null) return;
+            if (text == null)
+            {
+                if (_details != null && _details.gameObject.activeSelf)
+                {
+                    _details.gameObject.SetActive(false);
+                    _difficultiesDisplay.SetActive(_rings.Count >= 10 && _shown != null);
+                }
+                return;
+            }
+
+            if (_details == null) _details = BuildDetails();
+            if (_details == null) return;
+            _difficultiesDisplay.SetActive(false);
+            _details.gameObject.SetActive(true);
+            if (_details.text != text) _details.text = text;
+        }
+
+        private TextMeshProUGUI BuildDetails()
+        {
+            try
+            {
+                var rings = (RectTransform) _difficultiesDisplay.transform;
+                var go = new GameObject("Download Details", typeof(RectTransform));
+                go.transform.SetParent(rings.parent, false);
+                go.transform.SetSiblingIndex(rings.GetSiblingIndex() + 1);
+                var rect = (RectTransform) go.transform;
+                rect.anchorMin = rings.anchorMin;
+                rect.anchorMax = rings.anchorMax;
+                rect.pivot = rings.pivot;
+                rect.anchoredPosition = rings.anchoredPosition;
+                rect.sizeDelta = rings.sizeDelta;
+                var layout = go.AddComponent<LayoutElement>();
+                layout.preferredHeight = layout.minHeight = Mathf.Max(rings.rect.height, 180f);
+                layout.flexibleWidth = 1;
+
+                var text = go.AddComponent<TextMeshProUGUI>();
+                if (_album != null)
+                {
+                    text.font = _album.font;
+                    text.fontSharedMaterial = _album.fontSharedMaterial;
+                    text.color = _album.color;
+                }
+                text.fontSize = 24;
+                text.alignment = TextAlignmentOptions.TopLeft;
+                text.textWrappingMode = TextWrappingModes.Normal;
+                text.overflowMode = TextOverflowModes.Ellipsis;
+                text.richText = true;
+                text.raycastTarget = false;
+                return text;
+            }
+            catch (Exception e)
+            {
+                Plugin.Log.LogWarning($"Couldn't add the download details to the sidebar: {e.Message}");
+                return null;
+            }
         }
 
         /// <summary>The green button: Download Song, its progress, or why it can't be pressed.</summary>

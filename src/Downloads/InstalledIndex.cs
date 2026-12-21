@@ -24,6 +24,9 @@ namespace YargSongBrowser.Downloads
 
         public int Count { get { lock (_lock) return _byFileId.Count; } }
 
+        /// <summary>Every installed song, for the Downloads screen.</summary>
+        public IReadOnlyList<InstalledSong> All { get { lock (_lock) return new List<InstalledSong>(_byFileId.Values); } }
+
         /// <summary>Reads every <c>&lt;root&gt;/*/song-browser.json</c> again.</summary>
         public void Refresh()
         {

@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using BepInEx;
 using BepInEx.Configuration;
@@ -134,7 +135,6 @@ namespace YargSongBrowser
         private void Update()
         {
             AnnounceFinishedDownloads();
-            AnnounceFinishedVideos();
             if (_disabled || Time.unscaledTime < _nextPoll) return;
             _nextPoll = Time.unscaledTime + PollInterval;
 
@@ -151,7 +151,11 @@ namespace YargSongBrowser
             }
         }
 
-        /// <summary>Toasts for downloads that finished on the queue's worker threads, here on the main thread.</summary>
+        /// <summary>
+        /// Downloads that the queue's worker threads finished with, here on the main thread: an installed song goes on to
+        /// its video and its scan (<see cref="ProcessDownload"/>); a failure or a link is said; every end is noted in the
+        /// download history.
+        /// </summary>
         private static void AnnounceFinishedDownloads()
         {
             var services = BrowserServices.Existing;
@@ -160,18 +164,19 @@ namespace YargSongBrowser
             {
                 try
                 {
+                    services.History.Record(item);
                     string name = $"{item.Song.Artist} - {item.Song.Title}";
                     switch (item.State)
                     {
-                        case Downloads.DownloadState.Installed:
-                            _ = AnnounceInstalled(item, name);
-                            FindVideo(item.Folder, name);
+                        case DownloadState.Installed:
+                            _ = ProcessDownload(services.Queue, item, name);
                             break;
-                        case Downloads.DownloadState.External:
-                            Notify.Info($"{name} is hosted on another site. Choose Open Link to get it in your web browser.");
+                        case DownloadState.External:
+                            Notify.Info($"{name} is hosted on another site. Choose Open Link to get it in your web browser.",
+                                UI.Library.SongBrowserMenu.OpenDownloads);
                             break;
-                        case Downloads.DownloadState.Failed:
-                            Notify.Error($"Couldn't download {name}: {item.Error}");
+                        case DownloadState.Failed:
+                            Notify.Error($"Couldn't download {name}: {item.Error}", UI.Library.SongBrowserMenu.OpenDownloads);
                             break;
                     }
                 }
@@ -183,88 +188,131 @@ namespace YargSongBrowser
         }
 
         /// <summary>
-        /// After a download installs: scan it into the library, then say whether it's playable, and if not, why
-        /// (YARG's reason, such as encrypted audio).
+        /// The steps after a download installs, so the song is only announced once it can be played: its music video
+        /// first (Finding Video), when that's on and the song can take one, because chvideo rewrites song.ini and YARG
+        /// refuses a song whose files changed after it was scanned; then the scan into the library (Processing); then In
+        /// Library, and the toast says whether it plays and whether it got a video.
         /// </summary>
-        private static async System.Threading.Tasks.Task AnnounceInstalled(Downloads.DownloadItem item, string name)
+        private static async System.Threading.Tasks.Task ProcessDownload(DownloadQueue queue, DownloadItem item, string name)
         {
+            bool videoAdded = false;
             try
             {
                 if (DownloadFolder.AddAutomatically()) Notify.Info("Added the download folder to YARG's song folders.");
+
+                var finder = VideoFinderFor(item.Folder);
+                if (finder != null)
+                {
+                    queue.Advance(item, DownloadState.FindingVideo);
+                    Log.LogInfo($"Looking for a music video for {name} with chvideo.");
+                    var results = await finder.FindAsync(item.Folder, name, BrowserServices.VideoSettings());
+                    videoAdded = results.Any(r => r.Added);
+                    item.VideoNote = VideoNote(results);
+                    LogVideoResults(results);
+                }
+
+                queue.Advance(item, DownloadState.Scanning);
                 if (!DownloadLibrary.Active)
                 {
-                    Notify.Success($"Downloaded {name}. Refresh the music library to play it.");
+                    queue.Advance(item, DownloadState.InLibrary);
+                    Notify.Success($"Downloaded {name}. Refresh the music library to play it.", UI.Library.SongBrowserMenu.OpenDownloads);
                     return;
                 }
+                if (videoAdded) DownloadLibrary.MarkChanged(item.Folder); // in case YARG listed it meanwhile
                 await DownloadLibrary.RescanAsync(DownloadFolder.Current);
+                queue.Advance(item, DownloadState.InLibrary);
+
                 string reason = item.Folder != null ? DownloadLibrary.CantPlayReason(item.Folder) : null;
-                if (reason != null) Notify.Warning($"Downloaded {name}, but YARG can't play it: {Downloads.BadSongsFile.Short(reason)}.");
-                else if (item.Folder != null && DownloadLibrary.HasSongIn(item.Folder)) Notify.Success($"Downloaded {name}. It's in your music library.");
-                else Notify.Warning($"Downloaded {name}, but YARG didn't find a song in it.");
+                string video = videoAdded ? ", with its music video" : "";
+                if (reason != null) Notify.Warning($"Downloaded {name}, but YARG can't play it: {BadSongsFile.Short(reason)}.", UI.Library.SongBrowserMenu.OpenDownloads);
+                else if (item.Folder != null && DownloadLibrary.HasSongIn(item.Folder)) Notify.Success($"Downloaded {name}{video}. It's in your music library.", UI.Library.SongBrowserMenu.OpenDownloads);
+                else Notify.Warning($"Downloaded {name}, but YARG didn't find a song in it.", UI.Library.SongBrowserMenu.OpenDownloads);
             }
             catch (Exception e)
             {
-                Log.LogWarning($"Download notification failed: {e.Message}");
+                Log.LogWarning($"Finishing the download of {name} failed: {e.Message}");
+                if (item.State != DownloadState.InLibrary) queue.Advance(item, DownloadState.InLibrary);
             }
         }
 
         private static bool _toldAboutChvideo;
 
         /// <summary>
-        /// Hands a downloaded song to chvideo to find its music video, if that's switched on, chvideo is installed and
-        /// the song is an unpacked chart without a video. It runs in the background; the result is announced later.
+        /// chvideo, if a video should be looked for in this folder: Find Music Videos on, chvideo installed, and an
+        /// unpacked chart or a CON without a video. Says once per session how to install chvideo when it's missing.
         /// </summary>
-        internal static void FindVideo(string folder, string name)
+        private static VideoFinder VideoFinderFor(string folder)
         {
-            try
+            if (!FindVideos.Value || string.IsNullOrEmpty(folder) || !SongVideos.MayNeedVideo(folder)) return null;
+            var finder = BrowserServices.Instance.Videos;
+            if (finder == null && !_toldAboutChvideo)
             {
-                if (!FindVideos.Value || string.IsNullOrEmpty(folder)) return;
-                if (!Downloads.SongVideos.MayNeedVideo(folder)) return;
-                var finder = BrowserServices.Instance.Videos;
-                if (finder == null)
-                {
-                    if (!_toldAboutChvideo)
-                    {
-                        _toldAboutChvideo = true;
-                        Notify.Info("Install chvideo to give downloads their music videos (see the Song Browser's README).");
-                    }
-                    return;
-                }
-                if (finder.Enqueue(folder, name, BrowserServices.VideoSettings()))
-                    Log.LogInfo($"Looking for a music video for {name} with chvideo.");
+                _toldAboutChvideo = true;
+                Notify.Info("Install chvideo to give downloads their music videos (see the Song Browser's README).");
             }
-            catch (Exception e)
+            return finder;
+        }
+
+        /// <summary>For the Downloads screen: "Video added", or why not (one line for a CON pack's songs).</summary>
+        private static string VideoNote(List<VideoResult> results)
+        {
+            if (results.Count == 0) return null;
+            if (results.All(r => r.Added)) return "Video added";
+            if (results.Count == 1) return "No video: " + results[0].Reason;
+            int added = results.Count(r => r.Added);
+            return $"{added} of {results.Count} songs got a video";
+        }
+
+        private static void LogVideoResults(IEnumerable<VideoResult> results)
+        {
+            foreach (var result in results)
             {
-                Log.LogWarning($"Couldn't start looking for a music video for {name}: {e.Message}");
+                Log.LogInfo(result.Added
+                    ? $"Added a music video to {result.Name}."
+                    : $"No music video for {result.Name}: {result.Reason}" + (result.LogFile != null ? $" (chvideo's output: {result.LogFile})" : ""));
             }
         }
 
-        /// <summary>Results from chvideo, which ran on a worker thread, announced here on the main thread.</summary>
-        private static void AnnounceFinishedVideos()
+        /// <summary>
+        /// Finds a music video for a song already downloaded (the Downloads screen, Find Videos for All Downloads): in the
+        /// background, then rescans the song so YARG takes its changed files, and says what happened. With
+        /// <paramref name="quiet"/>, a song that got no video is only logged (for whole-folder runs).
+        /// </summary>
+        internal static async void FindVideoFor(string folder, string name, bool quiet = false)
         {
-            var finder = BrowserServices.Existing?.Videos;
-            if (finder == null) return;
-            while (finder.TakeFinished(out var result))
+            try
             {
-                try
+                if (string.IsNullOrEmpty(folder)) return;
+                var finder = BrowserServices.Instance.Videos;
+                if (finder == null)
                 {
-                    if (result.Added)
-                    {
-                        Log.LogInfo($"Added a music video to {result.Name}.");
-                        Notify.Success($"Added a music video to {result.Name}.");
-                        if (DownloadLibrary.Active) _ = DownloadLibrary.RescanAsync(DownloadFolder.Current);
-                    }
-                    else
-                    {
-                        Log.LogInfo($"No music video for {result.Name}: {result.Reason}" +
-                                    (result.LogFile != null ? $" (chvideo's output: {result.LogFile})" : ""));
-                        Notify.Info($"No music video for {result.Name}: {result.Reason}.");
-                    }
+                    Notify.Info("Install chvideo to give downloads their music videos (see the Song Browser's README).");
+                    return;
                 }
-                catch (Exception e)
+                if (!SongVideos.MayNeedVideo(folder))
                 {
-                    Log.LogWarning($"Music video notification failed: {e.Message}");
+                    if (!quiet) Notify.Info($"{name} already has a video, or can't take one.");
+                    return;
                 }
+                if (finder.IsQueued(folder)) return;
+                var results = await finder.FindAsync(folder, name, BrowserServices.VideoSettings());
+                LogVideoResults(results);
+                var item = BrowserServices.Instance.Queue?.Items.LastOrDefault(i => i.Folder == folder);
+                if (item != null) item.VideoNote = VideoNote(results);
+                if (results.Any(r => r.Added))
+                {
+                    DownloadLibrary.MarkChanged(folder);
+                    if (DownloadLibrary.Active) await DownloadLibrary.RescanAsync(DownloadFolder.Current);
+                }
+                foreach (var result in results)
+                {
+                    if (result.Added) Notify.Success($"Added a music video to {result.Name}.");
+                    else if (!quiet) Notify.Info($"No music video for {result.Name}: {result.Reason}.");
+                }
+            }
+            catch (Exception e)
+            {
+                Log.LogWarning($"Looking for a music video for {name} failed: {e.Message}");
             }
         }
 
