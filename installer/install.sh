@@ -23,7 +23,7 @@
 set -euo pipefail
 
 # Raised when the script changes; the kept copy is only replaced by the same or a newer one.
-INSTALLER_VERSION=3
+INSTALLER_VERSION=4
 
 BEPINEX_VERSION="5.4.23.6"
 BASE_URL="https://github.com/BepInEx/BepInEx/releases/download/v$BEPINEX_VERSION"
@@ -264,7 +264,12 @@ copy_plugin() { # source folder, plugin folder
             [ -f "$src/$name" ] || rm -f "$dir/$name"
         done < "$dir/$MANIFEST"
     fi
-    cp -f "$src/"*.dll "$dir/"
+    # Each file goes in under a new name and is then renamed over the old one: a YARG that's running keeps the copy it
+    # loaded, whereas writing over it in place changes the code under the running game (Crono141's crash, 2026-12-21).
+    for name in "$src/"*.dll; do
+        cp -f "$name" "$dir/.$(basename "$name").new"
+        mv -f "$dir/.$(basename "$name").new" "$dir/$(basename "$name")"
+    done
     (cd "$src" && for name in *.dll; do echo "$name"; done) > "$dir/$MANIFEST"
 }
 
@@ -277,6 +282,16 @@ remove_stale_shortcuts() {
         [ -n "$path" ] && [ ! -d "$(dirname "$path")" ] && rm -f "$file"
     done
     return 0
+}
+
+# Whether YARG (or anything) is running from this folder, natively or under Wine/Proton: some process has one of its
+# files mapped. Process names aren't reliable (the check by name missed a running YARG).
+game_running() { # folder
+    local t="${1%/}" maps
+    for maps in /proc/[0-9]*/maps; do
+        grep -qF "$t/" "$maps" 2>/dev/null && return 0
+    done
+    return 1
 }
 
 wine_note=0
@@ -418,6 +433,7 @@ run_auto() {
     remove_stale_shortcuts
     for dir in "${folders[@]}"; do
         [ "$(game_kind "$dir")" != none ] || continue
+        if game_running "$dir"; then log "$dir is running; it's checked again later."; continue; fi
         if all_installed "$dir"; then snapshot "$dir"; continue; fi
         log "Reinstalling into $dir"
         set +e
@@ -574,9 +590,13 @@ if [ "$MODE" = uninstall ]; then
     exit 0
 fi
 
-if pgrep -x 'YARG\.(x86_64|exe)' >/dev/null 2>&1; then
-    ask "YARG is running. Close it, then press Enter to continue. " _
-fi
+# Never while that YARG runs: without a terminal to ask in, stop.
+for t in "${targets[@]}"; do
+    while game_running "$t"; do
+        ( : < /dev/tty ) 2>/dev/null || fail "YARG ($(label "$t")) is running. Close it, then run the installer again."
+        ask "YARG ($(label "$t")) is running. Close it, then press Enter to continue. " _
+    done
+done
 
 keep_copy
 remove_stale_shortcuts
