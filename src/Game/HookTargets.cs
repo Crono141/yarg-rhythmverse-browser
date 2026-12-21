@@ -256,6 +256,12 @@ namespace YargSongBrowser.Game
             new HookTarget(PlaySong, "YARG.PersistentState", "PlayingWithReplay", MemberKind.Field),
             new HookTarget(PlaySong, MenuManager + "+Menu", "DifficultySelect", MemberKind.Field),
             new HookTarget(PlaySong, MenuManager, "PushMenu", MemberKind.Method),
+            // The page built for every menu scene, before YARG reopens Quickplay after a song.
+            new HookTarget(BrowsePage, MenuManager, "Start", MemberKind.Method),
+            // Back in Quickplay after the song, on that song.
+            new HookTarget(PlaySong, LIB + "MusicLibraryMenu", "RequestGoToCurrentlyPlaying", MemberKind.Method),
+            new HookTarget(PlaySong, LIB + "MusicLibraryMenu", "ResetMainLibraryIndex", MemberKind.Method),
+            new HookTarget(PlaySong, LIB + "MusicLibraryMenu", "SetReload", MemberKind.Method),
 
             // YARG's own CON reader: the file list and a stream for one file (docs/VIDEOS.md, "CONs").
             new HookTarget(ConVideos, "YARG.Core.IO.CONFile", "TryParseListings", MemberKind.Method),

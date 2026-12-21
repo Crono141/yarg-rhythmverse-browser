@@ -65,6 +65,19 @@ namespace YargSongBrowser.UI.Library
         /// </summary>
         public static void OpenDownloads() => OpenLibrary(DefaultView());
 
+        /// <summary>
+        /// Builds the page into YARG's menus if this menu scene doesn't have it yet. YARG rebuilds every menu after a
+        /// song and goes straight back to Quickplay, so the main menu never starts and the page (built when it does)
+        /// would be missing: "Failed to open menu 4361" (Crono141, 2026-12-21). False if it can't be built.
+        /// </summary>
+        private static bool EnsurePage()
+        {
+            if (MenuManager.Instance == null) return false;
+            if (Create(MenuManager.Instance)) return true;
+            Notify.Error("The Song Browser page couldn't be built. Details are in the BepInEx log.");
+            return false;
+        }
+
         /// <summary>Quickplay's More Options → Manage Library.</summary>
         public static void OpenLibraryFromQuickplay()
         {
@@ -87,7 +100,7 @@ namespace YargSongBrowser.UI.Library
                     if (search != null) page.SearchFor(search);
                     return;
                 }
-                if (MenuManager.Instance == null) return;
+                if (!EnsurePage()) return;
                 _openBrowser = true;
                 _openSearch = search;
                 MenuManager.Instance.PushMenu(MenuId);
@@ -147,7 +160,7 @@ namespace YargSongBrowser.UI.Library
                     page.SetLibraryMode(true, view);
                     return;
                 }
-                if (MenuManager.Instance == null) return;
+                if (!EnsurePage()) return;
                 _openLibrary = view;
                 MenuManager.Instance.PushMenu(MenuId);
             }

@@ -38,7 +38,33 @@ namespace YargSongBrowser.UI
                 return false;
             }
             harmony.Patch(start, postfix: new HarmonyMethod(typeof(MenuEntry), nameof(Postfix)));
+
+            // The page is built as each menu scene's MenuManager starts, before it opens anything: after a song YARG
+            // goes straight back to Quickplay, so the main menu never starts and the postfix above never runs.
+            var managerStart = AccessTools.Method("YARG.Menu.MenuManager:Start");
+            if (managerStart != null)
+                harmony.Patch(managerStart, prefix: new HarmonyMethod(typeof(MenuEntry), nameof(ManagerStartPrefix)));
+            else
+                Plugin.Log.LogWarning("MenuManager.Start not found; the Song Browser page is built when first opened.");
             return true;
+        }
+
+        private static void ManagerStartPrefix()
+        {
+            try
+            {
+                BuildPage();
+            }
+            catch (Exception e)
+            {
+                Plugin.Log.LogError($"Could not build the Song Browser page: {e}");
+            }
+        }
+
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        private static void BuildPage()
+        {
+            if (MenuManager.Instance != null) Library.SongBrowserMenu.Create(MenuManager.Instance);
         }
 
         private static void Postfix(object __instance)

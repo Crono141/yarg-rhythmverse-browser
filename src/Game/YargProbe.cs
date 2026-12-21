@@ -124,8 +124,29 @@ namespace YargSongBrowser.Game
             GlobalVariables.State.CurrentReplay = null;
             GlobalVariables.State.PlayingWithReplay = false;
             GlobalVariables.State.SetPlaybackSong(found);
+            ReturnToSongAfterwards(found);
             YARG.Menu.MenuManager.Instance.PushMenu(YARG.Menu.MenuManager.Menu.DifficultySelect);
             return true;
+        }
+
+        /// <summary>
+        /// After the song YARG reopens Quickplay's music library: have it select this song there, as it does for a song
+        /// played from its own list (its public RequestGoToCurrentlyPlaying, which the main menu's "go to currently
+        /// playing" uses too). Without it, the library opens where it was. Fails soft.
+        /// </summary>
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        private static void ReturnToSongAfterwards(YARG.Core.Song.SongEntry song)
+        {
+            try
+            {
+                YARG.Menu.MusicLibrary.MusicLibraryMenu.ResetMainLibraryIndex();
+                YARG.Menu.MusicLibrary.MusicLibraryMenu.SetReload(YARG.Menu.MusicLibrary.MusicLibraryReloadState.Partial);
+                YARG.Menu.MusicLibrary.MusicLibraryMenu.RequestGoToCurrentlyPlaying(song);
+            }
+            catch (System.Exception e)
+            {
+                Plugin.Log.LogWarning($"Quickplay won't select the song after it ends: {e.Message}");
+            }
         }
 
         [MethodImpl(MethodImplOptions.NoInlining)]
