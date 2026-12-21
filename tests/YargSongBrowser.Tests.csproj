@@ -15,6 +15,7 @@
     <Compile Include="..\src\Downloads\*.cs" Link="src\Downloads\%(Filename)%(Extension)" />
     <Compile Include="..\src\Browse\*.cs" Link="src\Browse\%(Filename)%(Extension)" />
     <Compile Include="..\src\Previews\*.cs" Link="src\Previews\%(Filename)%(Extension)" />
+    <Compile Include="..\src\Manage\*.cs" Link="src\Manage\%(Filename)%(Extension)" />
     <None Include="fixtures\**" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 

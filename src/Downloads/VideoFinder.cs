@@ -22,6 +22,12 @@ namespace YargSongBrowser.Downloads
 
         /// <summary>The chvideo program, if the player gave one; otherwise it's looked for.</summary>
         public string Executable = "";
+
+        /// <summary>
+        /// Videos to leave out (links the player turned down): chvideo's --skip-video, which only Crono141's chvideo has
+        /// so far. Ignored unless <see cref="VideoFinder.CanSkip"/>.
+        /// </summary>
+        public List<string> SkipVideos = new List<string>();
     }
 
     public sealed class VideoResult
@@ -33,6 +39,10 @@ namespace YargSongBrowser.Downloads
         /// <summary>Why not, in words for the player (chvideo's own reason where it gave one).</summary>
         public string Reason;
         public string LogFile;
+        /// <summary>The video chvideo installed (its link), when it says.</summary>
+        public string Source;
+        /// <summary>For a song in a CON: its sub name, which names its video.</summary>
+        public string SubName;
     }
 
     /// <summary>
@@ -117,9 +127,18 @@ namespace YargSongBrowser.Downloads
             return null;
         }
 
-        public static IReadOnlyList<string> Arguments(string songFolder, VideoSettings settings)
+        public static IReadOnlyList<string> Arguments(string songFolder, VideoSettings settings, bool canSkip = false)
         {
             var args = new List<string> { "auto", songFolder, "--yes" };
+            if (canSkip)
+            {
+                foreach (string video in settings.SkipVideos ?? new List<string>())
+                {
+                    if (string.IsNullOrWhiteSpace(video)) continue;
+                    args.Add("--skip-video");
+                    args.Add(video.Trim());
+                }
+            }
             if (settings.AllowFanUploads) args.Add("--allow-unofficial");
             if (settings.MinHeight > 0)
             {
@@ -161,6 +180,21 @@ namespace YargSongBrowser.Downloads
             sb.Append('"');
             return sb.ToString();
         }
+
+        private static readonly Regex From = new Regex(@"^\s+from\s+(\S+)\s*$", RegexOptions.Multiline);
+
+        /// <summary>
+        /// The video chvideo installed, from the line it prints under each song in its summary
+        /// ("        from https://www.youtube.com/watch?v=..."); null if it doesn't print one (older chvideo).
+        /// </summary>
+        public static string InstalledSource(string output)
+        {
+            var match = From.Match(output ?? "");
+            return match.Success ? match.Groups[1].Value : null;
+        }
+
+        /// <summary>Whether chvideo's help for <c>auto</c> lists --skip-video.</summary>
+        public static bool HelpListsSkip(string help) => (help ?? "").Contains("--skip-video");
 
         private static readonly Regex Failed = new Regex(@"->\s+FAILED:\s*(.+)$", RegexOptions.Multiline);
 
@@ -229,48 +263,77 @@ namespace YargSongBrowser.Downloads
         /// <summary>How many songs are waiting or being worked on.</summary>
         public int Pending => _queued.Count;
 
-        /// <summary>Whether this folder is waiting or being worked on.</summary>
-        public bool IsQueued(string folder) => _queued.ContainsKey(folder);
+        /// <summary>Whether this folder (or this CON song) is waiting or being worked on.</summary>
+        public bool IsQueued(string folder, string subName = null) => _queued.ContainsKey(QueueKey(folder, subName));
+
+        private static string QueueKey(string folder, string subName) => string.IsNullOrEmpty(subName) ? folder : folder + "|" + subName;
+
+        private bool? _canSkip;
+
+        /// <summary>
+        /// Whether this chvideo can leave chosen videos out (--skip-video), which Find Different Video needs. Asked of
+        /// chvideo once (its help text), off the main thread.
+        /// </summary>
+        public bool CanSkip
+        {
+            get
+            {
+                if (_canSkip is bool known) return known;
+                try { _canSkip = Chvideo.HelpListsSkip(RunProgram(_executable, new[] { "auto", "--help" })); }
+                catch (Exception) { _canSkip = false; }
+                return _canSkip.Value;
+            }
+        }
 
         /// <summary>
         /// Queues a song folder and completes when it's been done: one result per song looked at. Asking again for a
         /// folder already queued gives the same task.
         /// </summary>
-        public Task<List<VideoResult>> FindAsync(string folder, string name, VideoSettings settings)
+        /// <param name="onlyCon">For one song of a CON: the CON (in <paramref name="folder"/>). Other CONs are left.</param>
+        /// <param name="onlySubName">With <paramref name="onlyCon"/>: the song's sub name. Its other songs are left.</param>
+        public Task<List<VideoResult>> FindAsync(string folder, string name, VideoSettings settings, string onlyCon = null,
+            string onlySubName = null)
         {
+            if (onlyCon == null) onlySubName = null;
             var started = new TaskCompletionSource<bool>();
-            var task = _queued.GetOrAdd(folder, _ => RunAfter(started.Task, folder, name, settings));
+            string key = QueueKey(folder, onlySubName);
+            var task = _queued.GetOrAdd(key, _ => RunAfter(started.Task, key, folder, name, settings, onlyCon, onlySubName));
             started.TrySetResult(true);
             return task;
         }
 
         // Started only once the task is in the dictionary, so a fast run can't remove it before it's added.
-        private async Task<List<VideoResult>> RunAfter(Task started, string folder, string name, VideoSettings settings)
+        private async Task<List<VideoResult>> RunAfter(Task started, string key, string folder, string name, VideoSettings settings,
+            string onlyCon, string onlySubName)
         {
             await started.ConfigureAwait(false);
             await Task.Yield();
-            return await RunAsync(folder, name, settings).ConfigureAwait(false);
+            return await RunAsync(key, folder, name, settings, onlyCon, onlySubName).ConfigureAwait(false);
         }
 
-        private async Task<List<VideoResult>> RunAsync(string folder, string name, VideoSettings settings)
+        private async Task<List<VideoResult>> RunAsync(string key, string folder, string name, VideoSettings settings, string onlyCon,
+            string onlySubName)
         {
             var results = new List<VideoResult>();
             await _one.WaitAsync().ConfigureAwait(false);
             try
             {
-                if (SongVideos.FoldersMissingVideo(folder).Count > 0)
+                if (onlyCon == null && SongVideos.FoldersMissingVideo(folder).Count > 0)
                 {
                     var result = new VideoResult { Folder = folder, Name = name };
                     results.Add(result);
                     string output = Run(folder, settings);
                     result.LogFile = WriteLog(name, output);
                     result.Added = SongVideos.FoldersMissingVideo(folder).Count == 0;
-                    if (!result.Added) result.Reason = Chvideo.FailureReason(output);
+                    if (result.Added) result.Source = Chvideo.InstalledSource(output);
+                    else result.Reason = Chvideo.FailureReason(output);
                     return results;
                 }
 
-                var cons = _conFiles != null ? ConVideos.ConsIn(folder) : new List<string>();
-                foreach (string con in cons) RunCon(folder, con, settings, results);
+                var cons = _conFiles == null ? new List<string>()
+                    : onlyCon != null ? (File.Exists(onlyCon) ? new List<string> { onlyCon } : new List<string>())
+                    : ConVideos.ConsIn(folder);
+                foreach (string con in cons) RunCon(folder, con, settings, results, onlySubName);
                 if (results.Count == 0)
                 {
                     results.Add(new VideoResult
@@ -288,13 +351,13 @@ namespace YargSongBrowser.Downloads
             finally
             {
                 _one.Release();
-                _queued.TryRemove(folder, out _);
+                _queued.TryRemove(key, out _);
             }
             return results;
         }
 
         /// <summary>Every song in one CON that has no video yet: one result each.</summary>
-        private void RunCon(string folder, string con, VideoSettings settings, List<VideoResult> results)
+        private void RunCon(string folder, string con, VideoSettings settings, List<VideoResult> results, string onlySubName)
         {
             List<DtaSong> songs;
             try
@@ -313,9 +376,9 @@ namespace YargSongBrowser.Downloads
                 return;
             }
 
-            foreach (var song in songs.Where(s => !ConVideos.HasVideo(con, s)))
+            foreach (var song in songs.Where(s => (onlySubName == null || s.SubName == onlySubName) && !ConVideos.HasVideo(con, s)))
             {
-                var result = new VideoResult { Folder = folder, Name = song.Display };
+                var result = new VideoResult { Folder = folder, Name = song.Display, SubName = song.SubName };
                 results.Add(result);
                 string work = Path.Combine(_workRoot, Guid.NewGuid().ToString("N"));
                 try
@@ -364,6 +427,7 @@ namespace YargSongBrowser.Downloads
                     string target = Path.ChangeExtension(ConVideos.VideoPath(con, song), Path.GetExtension(video));
                     File.Copy(video, target, overwrite: false);
                     result.Added = true;
+                    result.Source = Chvideo.InstalledSource(output);
                 }
                 catch (Exception e)
                 {
@@ -376,7 +440,8 @@ namespace YargSongBrowser.Downloads
             }
         }
 
-        private string Run(string folder, VideoSettings settings) => RunProgram(_executable, Chvideo.Arguments(folder, settings));
+        private string Run(string folder, VideoSettings settings) =>
+            RunProgram(_executable, Chvideo.Arguments(folder, settings, settings.SkipVideos?.Count > 0 && CanSkip));
 
         private string RunProgram(string program, IEnumerable<string> arguments)
         {
