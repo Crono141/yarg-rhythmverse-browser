@@ -83,29 +83,34 @@ On Windows none of this is needed: BepInEx loads through a `winhttp.dll` next to
 
 ### Music videos for downloads
 
-Downloaded songs can get their music video, synced to the chart, from [chvideo](https://github.com/shrunbr/chvideo), a free tool you install separately. After each download that comes without a video, the plugin asks chvideo to find the official video on YouTube, check by its audio that it's the same recording, and add it to the song. It runs in the background, one song at a time; a message says when a video was added, or why not.
+Downloaded songs can get their music video, synced to the chart, from [chvideo](https://github.com/shrunbr/chvideo), a free tool. After each download that comes without a video, the plugin asks chvideo to find the official video on YouTube, check by its audio that it's the same recording, and add it to the song. It runs in the background, one song at a time; a message says when a video was added, or why not.
 
-Install chvideo once (it needs FFmpeg with its VP8 encoder, and uv):
+#### Setting up the video tools (asked once)
 
-- **CachyOS / Arch:** `sudo pacman -S --needed ffmpeg uv`, then `uv tool install chvideo`.
-- **Bazzite:** FFmpeg is already there; install uv with `curl -LsSf https://astral.sh/uv/install.sh | sh`, open a new terminal, then `uv tool install chvideo`.
-- **Windows:** `winget install Gyan.FFmpeg` and `winget install astral-sh.uv`, open a new terminal, then `uv tool install chvideo`.
+chvideo isn't in the plugin's zip, which stays small. The first time a video is wanted and no chvideo is found (a download finishes, or you press Find Video), the plugin **asks before downloading anything**: "Set up music videos? This downloads chvideo, Python and FFmpeg once (450 to 650 MB)". **Set Up** does it in the background, in a few minutes; **Not Now** doesn't ask again after downloads (More Options → **Set Up Music Videos** is there whenever you want it).
 
-Check FFmpeg can make the videos YARG plays: `ffmpeg -hide_banner -encoders | grep libvpx` should list `libvpx`. Then restart YARG.
+What Set Up downloads, all into one folder of its own: `~/.local/share/YargPlugins/tools/video` on Linux, `%LOCALAPPDATA%\YargPlugins\tools\video` on Windows. YARG updates don't touch it, and deleting it removes everything.
 
-On the Library screen, Green and Yellow find a song's video, or a different one (see below). In More Options (Orange): **Find Music Videos** (on by default; it says "chvideo Not Installed" until it finds chvideo), **Accept Fan Uploads** (old videos are often only on YouTube as fan re-uploads; lyric videos, covers and live versions are still turned down), **Minimum Video Quality** (480p by default; Any, 720p or 1080p), and **Find Videos for Earlier Downloads**.
+| What | From | Why |
+|---|---|---|
+| [uv](https://github.com/astral-sh/uv) (MIT/Apache-2.0) | uv's GitHub releases | Installs Python and chvideo, in that folder only |
+| Python 3.13 (PSF license) | uv's Python builds | Runs chvideo. Your system's Python isn't used or changed |
+| chvideo (MIT) with numpy, scipy, [yt-dlp](https://github.com/yt-dlp/yt-dlp) (Unlicense) and deno (MIT) | Crono141's chvideo on GitHub (it has `--skip-video`, which Find Different Video needs); the rest from PyPI | Finds, checks, syncs and saves the videos |
+| [FFmpeg](https://ffmpeg.org) (LGPL), only if your system has none that makes VP8 videos | [BtbN's FFmpeg builds](https://github.com/BtbN/FFmpeg-Builds) on GitHub | chvideo encodes the VP8 videos YARG plays |
+
+It takes about 450 MB with your system's FFmpeg (CachyOS and Bazzite have one), and up to about 650 MB with its own. Only 64-bit Linux and Windows are supported.
+
+**Updates:** YouTube changes its site now and then, which breaks yt-dlp until a new version is out. With **Update Video Tools Automatically** on (More Options, or `[Videos] UpdateToolsAutomatically`, on by default), the plugin reinstalls chvideo with the newest yt-dlp once a week, and at once when a video search fails the way a YouTube change makes it fail (then it tries that song again). **Update Music Video Tools** in More Options does it by hand.
+
+**Your own chvideo:** if you've installed chvideo yourself (`uv tool install chvideo`, on the PATH or in `~/.local/bin`), it's used and nothing is set up, unless you choose More Options → Set Up the Song Browser's Own Video Tools. `[Videos] ChvideoPath` names a chvideo to use whatever else is there.
+
+On the Library screen, Green and Yellow find a song's video, or a different one (see below). In More Options (Orange): **Find Music Videos** (on by default; it says "Not Set Up" until there's a chvideo), **Accept Fan Uploads** (old videos are often only on YouTube as fan re-uploads; lyric videos, covers and live versions are still turned down), **Minimum Video Quality** (480p by default; Any, 720p or 1080p), and **Find Videos for Earlier Downloads**.
 
 Unpacked charts and Rock Band CONs can get a video. For a CON, the plugin copies the song's audio out of it (only when the audio isn't encrypted; encrypted CONs, such as official Rock Band songs, are skipped), lets chvideo sync the video to it, and saves the video beside the CON, where YARG plays it. The CON itself isn't changed. Chorus Encore's `.sng` files can't take one; Encore charts that have a video come with it when **Download Video Backgrounds** is on. For a whole existing library, running chvideo on it directly (`chvideo auto <your songs folder>`) is quicker; the Library screen's No Video list can also do it in the background, one song at a time. Details: [docs/VIDEOS.md](docs/VIDEOS.md).
 
-**Find Different Video** needs a chvideo that can leave a video out (`--skip-video`), which is in Crono141's copy of chvideo until it's in chvideo itself. To use that one instead (same commands otherwise):
+**Find Different Video** needs a chvideo that can leave a video out (`--skip-video`). The tools the plugin sets up have it. A chvideo you installed yourself needs Crono141's copy until it's in chvideo itself: `uv tool install --force git+https://github.com/Crono141/chvideo@skip-video`. Without it, Find Different Video says so; Delete Video and Find Video still work.
 
-```bash
-uv tool install --force git+https://github.com/Crono141/chvideo@skip-video
-```
-
-Without it, Find Different Video says so; Delete Video and Find Video still work.
-
-YouTube's terms of service don't allow downloading with third-party tools. The plugin doesn't download anything from YouTube itself; it starts chvideo when you've installed it and left Find Music Videos on.
+YouTube's terms of service don't allow downloading with third-party tools. The plugin has no YouTube code of its own; it runs chvideo (and yt-dlp, which chvideo uses) only after you've said yes to setting them up, or installed chvideo yourself, and left Find Music Videos on.
 
 ### The Library screen
 

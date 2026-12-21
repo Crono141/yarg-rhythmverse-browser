@@ -696,12 +696,16 @@ namespace YargSongBrowser.UI.Library
             {
                 new BrowserPopup.Item("Show List: " + LibraryViews.Title(_view), OpenViewPopup, close: false),
             };
-            if (_view == LibraryView.NoVideo && _rows.Count > 0 && Services.Videos != null)
+            if (_view == LibraryView.NoVideo && _rows.Count > 0)
             {
                 var songs = _rows.Where(r => r.Song != null).Select(r => r.Song).ToList();
                 items.Add(new BrowserPopup.Item($"Find Videos for These {songs.Count:N0} Songs...", () => Confirm(
                     $"Look for music videos for {songs.Count:N0} songs? chvideo does one at a time, about a minute each.",
-                    "Find Them", () => FindVideosFor(songs)), close: false));
+                    "Find Them", () =>
+                    {
+                        if (Services.Videos == null) VideoToolsSetup.Offer(fromDownload: false);
+                        else FindVideosFor(songs);
+                    }), close: false));
             }
             if (_view == LibraryView.Downloaded || _view == LibraryView.InProgress)
                 items.Add(new BrowserPopup.Item("Find Videos for All Downloads", FindVideosForEarlierDownloads));
@@ -729,6 +733,7 @@ namespace YargSongBrowser.UI.Library
                     Notify.Success("Every hidden song is back in your music library.");
                 }));
             }
+            AddVideoToolItems(items);
             items.Add(new BrowserPopup.Item("Read the Library Again", () =>
             {
                 LibraryActions.VideosChanged();
@@ -753,6 +758,58 @@ namespace YargSongBrowser.UI.Library
                 new BrowserPopup.Item($"Keep Them in {old}", () => _ = FolderActions.Apply(input, old, move: false, keepOld: true)),
                 new BrowserPopup.Item("Cancel", () => { }),
             });
+        }
+
+        // ------------------------------------------------------------ music video tools
+
+        private static bool _pendingVideoSetup;
+
+        /// <summary>Asks whether to set up the music video tools: on the page if it's showing, else opens it to ask there.</summary>
+        public static void AskVideoSetup()
+        {
+            var page = FindAnyObjectByType<SongBrowserMenu>(FindObjectsInactive.Exclude);
+            if (page != null && page.isActiveAndEnabled)
+            {
+                page.ShowVideoSetup();
+                return;
+            }
+            _pendingVideoSetup = true;
+            OpenLibrary(DefaultView());
+        }
+
+        private void ShowVideoSetup()
+        {
+            if (VideoToolsSetup.Running)
+            {
+                Notify.Info("The music video tools are still being set up.");
+                return;
+            }
+            _popup.Show(VideoToolsSetup.Question, () => new[]
+            {
+                new BrowserPopup.Item("Set Up", VideoToolsSetup.Start),
+                new BrowserPopup.Item("Not Now", VideoToolsSetup.Decline),
+            });
+        }
+
+        /// <summary>More Options' entries for the tools: set them up, or update them and the automatic updates.</summary>
+        private void AddVideoToolItems(List<BrowserPopup.Item> items)
+        {
+            var tools = Services.Tools;
+            if (VideoToolsSetup.Running)
+            {
+                items.Add(new BrowserPopup.Item("Setting Up Music Videos...", null));
+                return;
+            }
+            if (tools.IsInstalled)
+            {
+                string when = tools.LastUpdated is DateTime at ? " (" + at.ToLocalTime().ToString("MMM d", CultureInfo.InvariantCulture) + ")" : "";
+                items.Add(new BrowserPopup.Item("Update Music Video Tools" + when, VideoToolsSetup.Update));
+                items.Add(new BrowserPopup.Item("Update Video Tools Automatically: " + (Plugin.UpdateVideoTools.Value ? "On" : "Off"),
+                    () => Plugin.UpdateVideoTools.Value = !Plugin.UpdateVideoTools.Value, close: false));
+                return;
+            }
+            items.Add(new BrowserPopup.Item(Services.Videos == null ? "Set Up Music Videos..." : "Set Up the Song Browser's Own Video Tools...",
+                ShowVideoSetup, close: false));
         }
 
         private static async void FindVideosFor(List<LibrarySong> songs)

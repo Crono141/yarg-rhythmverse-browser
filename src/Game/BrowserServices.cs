@@ -105,13 +105,30 @@ namespace YargSongBrowser.Game
             get
             {
                 string setting = Plugin.ChvideoPath.Value ?? "";
-                if (_videoFinderFor == setting) return _videoFinder;
-                _videoFinderFor = setting;
+                _toolsInstalled ??= Tools.IsInstalled;
+                string key = setting + "|" + _toolsInstalled;
+                if (_videoFinderFor == key) return _videoFinder;
+                _videoFinderFor = key;
 
                 bool windows = Path.DirectorySeparatorChar == '\\';
                 bool flatpak = !windows && File.Exists("/.flatpak-info");
                 string home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
-                string exe = Chvideo.Find(setting, Environment.GetEnvironmentVariable("PATH"), home, windows, File.Exists);
+                string path = Environment.GetEnvironmentVariable("PATH");
+
+                // The tools the plugin set up come next after a chvideo the player named; they run in the sandbox too.
+                if (string.IsNullOrWhiteSpace(setting) && _toolsInstalled == true)
+                {
+                    string ownCache = Path.Combine(BepInEx.Paths.CachePath, "YargSongBrowser");
+                    bool conVideos = Plugin.Hooks == null || Plugin.Hooks.IsFeatureAvailable(HookTargets.ConVideos);
+                    string ownFfmpeg = Tools.BundledFfmpeg ?? Chvideo.Find("", path, home, windows, File.Exists, "ffmpeg") ?? "ffmpeg";
+                    _videoFinder = new VideoFinder(Tools.ChvideoPath, Path.Combine(ownCache, "video-logs"), false,
+                        conVideos ? new YargConFiles() : null, Path.Combine(ownCache, "video-work"), ownFfmpeg,
+                        Tools.RunEnvironment(path), Tools);
+                    Plugin.Log.LogInfo($"chvideo: {Tools.ChvideoPath} (set up by the Song Browser in {Tools.Root})");
+                    return _videoFinder;
+                }
+
+                string exe = Chvideo.Find(setting, path, home, windows, File.Exists);
                 if (exe == null && flatpak && string.IsNullOrWhiteSpace(setting)) exe = Chvideo.Name;
 
                 // CON songs' audio is unpacked under BepInEx's cache, inside YARG's folder, which the host also sees
@@ -130,6 +147,44 @@ namespace YargSongBrowser.Game
                 return _videoFinder;
             }
         }
+
+        private bool? _toolsInstalled;
+        private VideoTools _tools;
+
+        /// <summary>
+        /// The music video tools the plugin sets up when the player agrees (docs/VIDEOS.md, "Setting up the tools"), in
+        /// the shared plugin data folder, which YARG updates don't touch.
+        /// </summary>
+        public VideoTools Tools
+        {
+            get
+            {
+                if (_tools != null) return _tools;
+                bool windows = Path.DirectorySeparatorChar == '\\';
+                string data = windows
+                    ? Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData)
+                    : Environment.GetEnvironmentVariable("XDG_DATA_HOME") is string xdg && xdg.Length > 0
+                        ? xdg
+                        : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".local", "share");
+                _tools = new VideoTools(Path.Combine(data, "YargPlugins", "tools", "video"), windows,
+                    System.Runtime.InteropServices.RuntimeInformation.OSArchitecture, Http)
+                {
+                    AutoUpdate = () => Plugin.UpdateVideoTools.Value,
+                    Log = line => Plugin.Log.LogInfo(line),
+                };
+                return _tools;
+            }
+        }
+
+        /// <summary>The tools were set up or removed: chvideo is looked for again.</summary>
+        public void VideoToolsChanged()
+        {
+            _toolsInstalled = null;
+            _videoFinderFor = null;
+        }
+
+        private static System.Net.Http.HttpClient _http;
+        private static System.Net.Http.HttpClient Http => _http ??= new System.Net.Http.HttpClient { Timeout = TimeSpan.FromMinutes(30) };
 
         public static VideoSettings VideoSettings() => new VideoSettings
         {

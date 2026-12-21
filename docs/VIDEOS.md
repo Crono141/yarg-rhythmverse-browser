@@ -2,6 +2,18 @@
 
 Since 1.3.0 (Crono141, 2026-12-21), each downloaded song that comes without a video can get its music video, synced to the chart, from [chvideo](https://github.com/shrunbr/chvideo) (MIT). chvideo is a separate program the player installs. The plugin only starts it; none of its code is in the plugin, and the plugin never talks to YouTube itself.
 
+## Setting up the tools (1.6.0)
+
+Crono141 (2026-12-21) wanted machines to need nothing installed by hand, a small zip, and a way to update yt-dlp when YouTube breaks it, without bundling: the plugin sets up a venv itself, after asking. `VideoTools` (`src/Downloads/VideoTools.cs`, tested with stand-ins in `tests/VideoToolsTests.cs`; checked for real on Linux: uv 0.14 installed Python 3.13 and chvideo from the fork, `--skip-video` detected, update reinstalled, 442 MB with the system's FFmpeg):
+
+1. **Ask.** `VideoToolsSetup.Offer`: when the player wanted a video (Find Video, Find Different Video, Find Music Videos with none set up) the page asks in its popup (Set Up / Not Now); after a download, a toast to click, once a session, and never after Not Now (`[Videos] SetupDeclined`).
+2. **uv**: the static (musl) Linux build or the Windows zip, from `github.com/astral-sh/uv/releases/latest/download/`, unpacked with SharpCompress into `YargPlugins/tools/video/` (the shared plugin data folder, not YARG's, which updates wipe).
+3. **chvideo**: `uv tool install --force --python 3.13 "chvideo @ https://github.com/Crono141/chvideo/archive/refs/heads/skip-video.zip"`, with uv's folders all inside the tools folder (`UV_TOOL_DIR`, `UV_TOOL_BIN_DIR`, `UV_PYTHON_INSTALL_DIR`, `UV_CACHE_DIR`), `UV_PYTHON_PREFERENCE=only-managed` so the system's Python is never used, and `UV_NO_CONFIG` so the player's uv settings don't apply. A GitHub archive, so git isn't needed. uv's cache is cleaned after.
+4. **FFmpeg**: chvideo calls `ffmpeg` and `ffprobe` by name. If the system's `ffmpeg -encoders` lists `libvpx` (VP8) and `ffprobe` runs, those are used; otherwise BtbN's static LGPL build (`ffmpeg-master-latest-{linux64,linuxarm64,win64,winarm64}-lgpl`) is unpacked to `tools/video/ffmpeg/` and put first on chvideo's `PATH` (`VideoTools.RunEnvironment`); it's checked for VP8 too.
+5. **`tools.json`** records when, which chvideo, and which FFmpeg. `BrowserServices.Videos` uses these tools unless `[Videos] ChvideoPath` names another chvideo; they run directly even in a Flatpak sandbox, since everything is in a folder the plugin can reach.
+
+**Updates** (`[Videos] UpdateToolsAutomatically`, on by default): `uv tool install --force --reinstall --upgrade` with the same source, weekly (checked before a run, `IVideoToolsUpkeep.BeforeRun`), and once a session when a run that added nothing shows the signs of a YouTube change (`VideoTools.LooksLikeYouTubeChanged`: HTTP 403, "Sign in to confirm", nsig/signature extraction failures, "Requested format is not available"...), after which the song is tried once more. More Options → Update Music Video Tools does it by hand.
+
 ## What happens
 
 1. A download finishes and is installed (`Installed`, not `AlreadyInstalled`). Since 1.5.0 that isn't the end: the game moves it on (`Plugin.ProcessDownload`, `DownloadQueue.Advance`) through **Finding Video**, then **Scanning**, then **In Library**, and only then says it's in the library.

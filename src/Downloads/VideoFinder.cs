@@ -237,6 +237,8 @@ namespace YargSongBrowser.Downloads
     public sealed class VideoFinder
     {
         private readonly string _executable;
+        private readonly IReadOnlyDictionary<string, string> _environment;
+        private readonly IVideoToolsUpkeep _upkeep;
         private readonly string _logFolder;
         private readonly bool _inFlatpak;
         private readonly IConFiles _conFiles;
@@ -252,9 +254,13 @@ namespace YargSongBrowser.Downloads
         /// Where a CON song's audio is unpacked for chvideo. It must be a folder chvideo can see too: inside a Flatpak
         /// sandbox the host doesn't see the sandbox's /tmp.
         /// </param>
+        /// <param name="environment">Variables chvideo runs with (the bundled FFmpeg on PATH, for tools the plugin set up).</param>
+        /// <param name="upkeep">Keeps tools the plugin set up current; null for a chvideo the player installed.</param>
         public VideoFinder(string executable, string logFolder, bool inFlatpak, IConFiles conFiles = null, string workRoot = null,
-            string ffmpeg = "ffmpeg")
+            string ffmpeg = "ffmpeg", IReadOnlyDictionary<string, string> environment = null, IVideoToolsUpkeep upkeep = null)
         {
+            _environment = environment;
+            _upkeep = upkeep;
             _ffmpeg = ffmpeg;
             _executable = executable;
             _logFolder = logFolder;
@@ -323,12 +329,16 @@ namespace YargSongBrowser.Downloads
             await _one.WaitAsync().ConfigureAwait(false);
             try
             {
+                try { _upkeep?.BeforeRun(); }
+                catch (Exception) { /* the tools as they are */ }
                 if (onlyCon == null && SongVideos.FoldersMissingVideo(folder).Count > 0)
                 {
                     var missing = SongVideos.FoldersMissingVideo(folder);
                     var result = new VideoResult { Folder = folder, Name = name, ChartFolder = missing[0] };
                     results.Add(result);
                     string output = Run(folder, settings);
+                    if (SongVideos.FoldersMissingVideo(folder).Count > 0 && _upkeep?.AfterFailure(output) == true)
+                        output = Run(folder, settings); // updated for a YouTube change: once more
                     result.LogFile = WriteLog(name, output);
                     result.Added = SongVideos.FoldersMissingVideo(folder).Count == 0;
                     if (result.Added)
@@ -426,9 +436,14 @@ namespace YargSongBrowser.Downloads
                     File.WriteAllText(Path.Combine(work, "song.ini"),
                         "[song]\nname = " + song.Name + "\nartist = " + song.Artist + "\n");
                     string output = Run(work, settings);
+                    string video = Directory.EnumerateFiles(work).FirstOrDefault(SongVideos.IsVideoFile);
+                    if (video == null && _upkeep?.AfterFailure(output) == true)
+                    {
+                        output = Run(work, settings);
+                        video = Directory.EnumerateFiles(work).FirstOrDefault(SongVideos.IsVideoFile);
+                    }
                     result.LogFile = WriteLog(song.Display, output);
 
-                    string video = Directory.EnumerateFiles(work).FirstOrDefault(SongVideos.IsVideoFile);
                     if (video == null)
                     {
                         result.Reason = Chvideo.FailureReason(output);
@@ -468,6 +483,8 @@ namespace YargSongBrowser.Downloads
                 RedirectStandardInput = true,
                 CreateNoWindow = true,
             };
+            if (_environment != null)
+                foreach (var pair in _environment) start.EnvironmentVariables[pair.Key] = pair.Value;
 
             var output = new StringBuilder();
             using (var process = new Process { StartInfo = start })

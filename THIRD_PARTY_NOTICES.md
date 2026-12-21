@@ -143,3 +143,12 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
+
+## Downloaded at the player's request (not in the zip)
+
+When the player chooses **Set Up Music Videos**, the plugin downloads these into `YargPlugins/tools/video` (src/Downloads/VideoTools.cs). None of their code is in the plugin or its zip; each keeps its own license:
+
+- uv (https://github.com/astral-sh/uv): MIT or Apache-2.0. Python from uv's builds of python-build-standalone: Python Software Foundation License.
+- chvideo (https://github.com/shrunbr/chvideo, installed from Crono141's fork): MIT. Its dependencies from PyPI, including numpy and scipy (BSD-3-Clause), yt-dlp (Unlicense), deno (MIT), psutil (BSD-3-Clause) and rapidfuzz (MIT).
+- FFmpeg (https://ffmpeg.org), only when the system has no FFmpeg that encodes VP8: BtbN's LGPL builds (https://github.com/BtbN/FFmpeg-Builds), LGPL-2.1-or-later, with libvpx (BSD-3-Clause).
+

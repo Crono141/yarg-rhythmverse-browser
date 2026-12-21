@@ -73,6 +73,8 @@ namespace YargSongBrowser
         internal static ConfigEntry<bool> VideoFanUploads { get; private set; }
         internal static ConfigEntry<int> VideoMinHeight { get; private set; }
         internal static ConfigEntry<string> ChvideoPath { get; private set; }
+        internal static ConfigEntry<bool> UpdateVideoTools { get; private set; }
+        internal static ConfigEntry<bool> VideoToolsDeclined { get; private set; }
 
         /// <summary>30-second previews of the selected song from Deezer.</summary>
         internal static ConfigEntry<bool> Previews { get; private set; }
@@ -107,6 +109,11 @@ namespace YargSongBrowser
             ChvideoPath = Config.Bind("Videos", "ChvideoPath", "",
                 "The chvideo program, if it isn't found by itself (on the PATH or in ~/.local/bin, where " +
                 "'uv tool install chvideo' puts it).");
+            UpdateVideoTools = Config.Bind("Videos", "UpdateToolsAutomatically", true,
+                "For the music video tools the Song Browser set up itself: update them weekly, and at once when YouTube " +
+                "changes break them (a newer yt-dlp fixes that).");
+            VideoToolsDeclined = Config.Bind("Videos", "SetupDeclined", false,
+                "The player said Not Now to setting up the music video tools: downloads don't ask again (More Options still offers it).");
             BrowseStore = Config.Bind("Browse", "Store", "rhythmverse",
                 "The store listed when you browse (no search text): rhythmverse or encore. Searches ask every store.");
             BrowseParts = Config.Bind("Browse", "Parts", BrowseOptions.FullBand,
@@ -243,21 +250,15 @@ namespace YargSongBrowser
             }
         }
 
-        private static bool _toldAboutChvideo;
-
         /// <summary>
         /// chvideo, if a video should be looked for in this folder: Find Music Videos on, chvideo installed, and an
-        /// unpacked chart or a CON without a video. Says once per session how to install chvideo when it's missing.
+        /// unpacked chart or a CON without a video. Offers to set up the video tools when there's no chvideo.
         /// </summary>
         private static VideoFinder VideoFinderFor(string folder)
         {
             if (!FindVideos.Value || string.IsNullOrEmpty(folder) || !SongVideos.MayNeedVideo(folder)) return null;
             var finder = BrowserServices.Instance.Videos;
-            if (finder == null && !_toldAboutChvideo)
-            {
-                _toldAboutChvideo = true;
-                Notify.Info("Install chvideo to give downloads their music videos (see the Song Browser's README).");
-            }
+            if (finder == null) VideoToolsSetup.Offer(fromDownload: true);
             return finder;
         }
 
@@ -300,7 +301,7 @@ namespace YargSongBrowser
                 var finder = BrowserServices.Instance.Videos;
                 if (finder == null)
                 {
-                    Notify.Info("Install chvideo to give songs their music videos (see the Song Browser's README).");
+                    VideoToolsSetup.Offer(fromDownload: quiet);
                     return;
                 }
                 if (!SongVideos.MayNeedVideo(folder))
@@ -329,7 +330,7 @@ namespace YargSongBrowser
                 var finder = BrowserServices.Instance.Videos;
                 if (finder == null)
                 {
-                    Notify.Info("Install chvideo to give songs their music videos (see the Song Browser's README).");
+                    VideoToolsSetup.Offer(fromDownload: quiet);
                     return;
                 }
                 if (!song.CanTakeVideo)

@@ -249,6 +249,11 @@ namespace YargSongBrowser.UI.Library
             _drawnVersion = -1;
             SetNavigationScheme();
             Refresh(force: true);
+            if (_pendingVideoSetup)
+            {
+                _pendingVideoSetup = false;
+                StartCoroutine(NextFrame(ShowVideoSetup));
+            }
         }
 
         protected override void OnDisable()
@@ -835,11 +840,11 @@ namespace YargSongBrowser.UI.Library
                     : "Chorus Encore charts download without their video backgrounds (much smaller).");
             }, close: false));
             bool chvideo = BrowserServices.Instance.Videos != null;
-            items.Add(new BrowserPopup.Item("Find Music Videos: " + (!chvideo ? "chvideo Not Installed" : Plugin.FindVideos.Value ? "On" : "Off"), () =>
+            items.Add(new BrowserPopup.Item("Find Music Videos: " + (!chvideo ? "Not Set Up" : Plugin.FindVideos.Value ? "On" : "Off"), () =>
             {
                 if (!chvideo)
                 {
-                    Notify.Info("Install chvideo to give downloads their music videos (see the Song Browser's README).");
+                    StartCoroutine(NextFrame(() => VideoToolsSetup.Offer(fromDownload: false)));
                     return;
                 }
                 Plugin.FindVideos.Value = !Plugin.FindVideos.Value;
@@ -859,6 +864,7 @@ namespace YargSongBrowser.UI.Library
                 }, close: false));
                 items.Add(new BrowserPopup.Item("Find Videos for Earlier Downloads", FindVideosForEarlierDownloads));
             }
+            AddVideoToolItems(items);
             items.Add(new BrowserPopup.Item("Hide Rock Band CONs: " + (Plugin.HideCons.Value ? "On" : "Off"), () =>
             {
                 Plugin.HideCons.Value = !Plugin.HideCons.Value;

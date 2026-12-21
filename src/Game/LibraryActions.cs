@@ -191,14 +191,14 @@ namespace YargSongBrowser.Game
                 var finder = BrowserServices.Instance.Videos;
                 if (finder == null)
                 {
-                    Notify.Info("Install chvideo to give songs their music videos (see the Song Browser's README).");
+                    VideoToolsSetup.Offer(fromDownload: false);
                     return;
                 }
                 bool canSkip = await Task.Run(() => finder.CanSkip);
                 if (!canSkip)
                 {
-                    Notify.Warning("This chvideo can't leave a video out, so it would pick the same one. Install the one with " +
-                                   "--skip-video (see the Song Browser's docs/VIDEOS.md), or use Delete Video.");
+                    Notify.Warning("Your chvideo can't leave a video out, so it would pick the same one. Set Up Music Videos " +
+                                   "(More Options) installs one that can, or use Delete Video.");
                     return;
                 }
                 var known = Choices.VideoFor(song.Key);
