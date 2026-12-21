@@ -102,6 +102,32 @@ namespace YargSongBrowser.Game
             SubName = (entry as YARG.Core.Song.RBCONEntry)?.SubName ?? "",
         };
 
+        /// <summary>
+        /// Plays a library song as YARG's music library does (its <c>SongViewType.PrimaryButtonClick</c>): not practice,
+        /// no replay, the song set, then difficulty select. False if YARG's song list doesn't have it (hidden, or gone
+        /// since). Main thread.
+        /// </summary>
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        public static bool Play(YargSongBrowser.Manage.LibrarySong song)
+        {
+            YARG.Core.Song.SongEntry found = null;
+            foreach (var entry in SongContainer.Songs)
+            {
+                if (entry == null || entry.ActualLocation != song.Location) continue;
+                if (song.SubName.Length > 0 && (entry as YARG.Core.Song.RBCONEntry)?.SubName != song.SubName) continue;
+                if (!string.Equals(entry.Hash.ToString(), song.Hash, System.StringComparison.OrdinalIgnoreCase)) continue;
+                found = entry;
+                break;
+            }
+            if (found == null) return false;
+            GlobalVariables.State.IsPractice = false;
+            GlobalVariables.State.CurrentReplay = null;
+            GlobalVariables.State.PlayingWithReplay = false;
+            GlobalVariables.State.SetPlaybackSong(found);
+            YARG.Menu.MenuManager.Instance.PushMenu(YARG.Menu.MenuManager.Menu.DifficultySelect);
+            return true;
+        }
+
         [MethodImpl(MethodImplOptions.NoInlining)]
         public static IReadOnlyList<string> SongFolders() => SettingsManager.Settings?.SongFolders?.ToArray() ?? new string[0];
     }

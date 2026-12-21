@@ -228,5 +228,93 @@ namespace YargSongBrowser.Tests
             Assert.True(run.Wait(TimeSpan.FromSeconds(20)));
             Assert.Equal("Journey - Don't Stop Believin'", Assert.Single(run.Result).Name);
         }
+    
+        // ------------------------------------------------------------ extracted CONs
+
+        /// <summary>An extracted CON as Rhythmverse serves Rock Band customs zipped: songs/songs.dta and a folder per song.</summary>
+        private string ExCon(string download)
+        {
+            string songs = Path.Combine(download, "songs");
+            Directory.CreateDirectory(Path.Combine(songs, "wishyouwerehere", "gen"));
+            Directory.CreateDirectory(Path.Combine(songs, "journey_dsb", "gen"));
+            File.WriteAllText(Path.Combine(songs, "songs.dta"), TwoSongDta);
+            File.WriteAllBytes(Path.Combine(songs, "wishyouwerehere", "wishyouwerehere.mogg"), Mogg(0x0A, Ogg));
+            File.WriteAllBytes(Path.Combine(songs, "journey_dsb", "journey_dsb.mogg"), Mogg(0x0B, Ogg)); // encrypted
+            File.WriteAllText(Path.Combine(songs, "wishyouwerehere", "wishyouwerehere.mid"), "MThd");
+            return songs;
+        }
+
+        private string FakeChvideo()
+        {
+            string fake = Path.Combine(_root, "chvideo");
+            File.WriteAllText(fake, "#!/bin/sh\n" +
+                "if [ -f \"$2/song.ogg\" ] && grep -q '^artist = ' \"$2/song.ini\"; then cp \"$2/song.ogg\" \"$2/video.webm\"; " +
+                "echo '  OK    X'; echo '        from https://youtu.be/AAAAAAAAAAA'; " +
+                "else echo '    1. X  ->  FAILED: no stems'; fi\n");
+            File.SetUnixFileMode(fake, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+            return fake;
+        }
+
+        [Fact]
+        public void An_extracted_con_download_may_need_a_video_until_its_songs_have_one()
+        {
+            string download = Path.Combine(_root, "Pink Floyd - Wish You Were Here [x]");
+            string songs = ExCon(download);
+            Assert.True(SongVideos.MayNeedVideo(download));
+            File.WriteAllText(Path.Combine(songs, "wishyouwerehere", "video.webm"), "");
+            File.Delete(Path.Combine(songs, "journey_dsb", "journey_dsb.mogg")); // no audio: nothing to do for it
+            Assert.False(SongVideos.MayNeedVideo(download));
+            Assert.Equal(Path.Combine(songs, "songs.dta"), ExConVideos.SongListFor(Path.Combine(songs, "wishyouwerehere")));
+        }
+
+        [Fact]
+        public void Each_song_of_an_extracted_con_gets_its_video_in_its_own_folder_unless_its_audio_is_encrypted()
+        {
+            if (RuntimeInformation.IsOSPlatform(OSPlatform.Windows)) return; // the stand-in chvideo is a shell script
+
+            string download = Path.Combine(_root, "Download");
+            string songs = ExCon(download);
+            var finder = new VideoFinder(FakeChvideo(), Path.Combine(_root, "logs"), inFlatpak: false, null, Path.Combine(_root, "work"));
+
+            var run = finder.FindAsync(download, "Download", new VideoSettings());
+            Assert.True(run.Wait(TimeSpan.FromSeconds(20)));
+            var floyd = run.Result.Single(r => r.Name == "Pink Floyd - Wish You Were Here");
+            Assert.True(floyd.Added);
+            Assert.False(floyd.IniChanged); // an extracted CON has no song.ini: no rescan needed
+            Assert.Equal("https://youtu.be/AAAAAAAAAAA", floyd.Source);
+            Assert.Equal(Path.Combine(songs, "wishyouwerehere"), floyd.SongKey);
+            Assert.Equal(Ogg, File.ReadAllBytes(Path.Combine(songs, "wishyouwerehere", "video.webm")));
+            Assert.Equal("its audio is encrypted", run.Result.Single(r => r.Name == "Journey - Don't Stop Believin'").Reason);
+        }
+
+        [Fact]
+        public void One_song_of_an_extracted_con_can_be_asked_for_alone()
+        {
+            if (RuntimeInformation.IsOSPlatform(OSPlatform.Windows)) return;
+
+            string songs = ExCon(Path.Combine(_root, "Download"));
+            File.WriteAllBytes(Path.Combine(songs, "journey_dsb", "journey_dsb.mogg"), Mogg(0x0A, Ogg));
+            var song = new YargSongBrowser.Manage.LibrarySong
+            {
+                Artist = "Journey", Title = "Don't Stop Believin'", Kind = YargSongBrowser.Manage.SongKind.ExCon,
+                Location = Path.Combine(songs, "journey_dsb"), SubName = "journey_dsb",
+            };
+            Assert.True(song.CanTakeVideo);
+            Assert.False(song.HasVideo());
+            Assert.Equal(songs, song.VideoFolder);
+            Assert.Equal(Path.Combine(songs, "songs.dta"), song.VideoPackage);
+
+            var finder = new VideoFinder(FakeChvideo(), Path.Combine(_root, "logs"), inFlatpak: false, null, Path.Combine(_root, "work"));
+            var run = finder.FindAsync(song.VideoFolder, song.Display, new VideoSettings(), song.VideoPackage, song.SubName);
+            Assert.True(run.Wait(TimeSpan.FromSeconds(20)));
+            Assert.Equal("Journey - Don't Stop Believin'", Assert.Single(run.Result).Name);
+            Assert.True(song.HasVideo());
+            Assert.False(File.Exists(Path.Combine(songs, "wishyouwerehere", "video.webm"))); // the other song was left alone
+
+            var deleted = YargSongBrowser.Manage.LibraryFiles.DeleteVideo(song);
+            Assert.Equal(1, deleted.Deleted);
+            Assert.False(deleted.IniRestored);
+            Assert.False(song.HasVideo());
+        }
     }
 }

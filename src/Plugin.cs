@@ -209,7 +209,7 @@ namespace YargSongBrowser
         /// </summary>
         private static async System.Threading.Tasks.Task ProcessDownload(DownloadQueue queue, DownloadItem item, string name)
         {
-            bool videoAdded = false;
+            bool videoAdded = false, videoIniChanged = false;
             try
             {
                 if (DownloadFolder.AddAutomatically()) Notify.Info("Added the download folder to YARG's song folders.");
@@ -221,6 +221,7 @@ namespace YargSongBrowser
                     Log.LogInfo($"Looking for a music video for {name} with chvideo.");
                     var results = await finder.FindAsync(item.Folder, name, BrowserServices.VideoSettings());
                     videoAdded = results.Any(r => r.Added);
+                    videoIniChanged = results.Any(r => r.Added && r.IniChanged);
                     item.VideoNote = VideoNote(results);
                     LogVideoResults(results);
                     RememberVideos(results);
@@ -233,7 +234,7 @@ namespace YargSongBrowser
                     Notify.Success($"Downloaded {name}. Refresh the music library to play it.", UI.Library.SongBrowserMenu.OpenDownloads);
                     return;
                 }
-                if (videoAdded) DownloadLibrary.MarkChanged(item.Folder); // in case YARG listed it meanwhile
+                if (videoIniChanged) DownloadLibrary.MarkChanged(item.Folder); // in case YARG listed it meanwhile
                 await DownloadLibrary.RescanAsync(DownloadFolder.Current);
                 queue.Advance(item, DownloadState.InLibrary);
 
@@ -335,11 +336,16 @@ namespace YargSongBrowser
                 }
                 if (!song.CanTakeVideo)
                 {
-                    if (!quiet) Notify.Info($"{song.Display} can't take a video: chvideo works on unpacked charts and Rock Band CONs.");
+                    if (!quiet) Notify.Info($"{song.Display} is a .sng file, which can't take a video.");
                     return;
                 }
-                string folder = song.Kind == Manage.SongKind.Con ? System.IO.Path.GetDirectoryName(song.Location) : song.Location;
-                string con = song.Kind == Manage.SongKind.Con ? song.Location : null;
+                string folder = song.VideoFolder;
+                string con = song.VideoPackage;
+                if (song.Kind != Manage.SongKind.Folder && con == null)
+                {
+                    if (!quiet) Notify.Info($"{song.Display}'s song list (songs.dta) wasn't found, so its audio can't be found either.");
+                    return;
+                }
                 if (finder.IsQueued(folder, con != null ? song.SubName : null)) return;
                 var settings = BrowserServices.VideoSettings();
                 settings.SkipVideos = DownloadLibrary.Choices.VideoFor(song.Key).Rejected;
@@ -361,7 +367,7 @@ namespace YargSongBrowser
             if (item != null) item.VideoNote = VideoNote(results);
             Game.LibraryActions.VideosChanged();
             // chvideo rewrote song.ini: YARG would refuse the song until it's scanned again. A CON isn't changed.
-            var changed = results.Where(r => r.Added && r.Con == null).Select(r => r.ChartFolder ?? r.Folder).Distinct().ToList();
+            var changed = results.Where(r => r.Added && r.IniChanged).Select(r => r.ChartFolder ?? r.Folder).Distinct().ToList();
             if (changed.Count > 0)
             {
                 foreach (string chart in changed) DownloadLibrary.MarkChanged(chart);

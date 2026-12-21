@@ -43,8 +43,14 @@ namespace YargSongBrowser.Downloads
         public string Source;
         /// <summary>For a song in a CON: the CON, and its sub name, which names its video.</summary>
         public string Con, SubName;
-        /// <summary>For an unpacked chart: the chart's own folder (the one with song.ini) that got the video.</summary>
+        /// <summary>For an unpacked chart or an extracted CON song: the song's own folder, which got the video.</summary>
         public string ChartFolder;
+
+        /// <summary>
+        /// chvideo changed the song's song.ini (an unpacked chart), so YARG must scan it again before it plays. A CON's
+        /// video is beside it and an extracted CON's has no song.ini: neither needs that.
+        /// </summary>
+        public bool IniChanged;
 
         /// <summary>The song's key on the Library screen (<c>LibrarySong.Key</c>), for remembering which video it got.</summary>
         public string SongKey => Con != null ? Con + "|" + SubName : ChartFolder ?? Folder;
@@ -71,11 +77,11 @@ namespace YargSongBrowser.Downloads
             Directory.Exists(songFolder) && Directory.EnumerateFiles(songFolder).Any(IsVideoFile);
 
         /// <summary>
-        /// A quick check, without opening any CON: an unpacked chart without a video, or a CON folder without a single
+        /// A quick check, without opening any CON: an unpacked chart or an extracted CON song without a video, or a CON folder without a single
         /// video file (a pack may already have some of its songs' videos; the finder checks each song).
         /// </summary>
         public static bool MayNeedVideo(string folder) =>
-            FoldersMissingVideo(folder).Count > 0 ||
+            FoldersMissingVideo(folder).Count > 0 || ExConVideos.MayNeedVideo(folder) ||
             (ConVideos.ConsIn(folder).Count > 0 &&
              !Directory.EnumerateFiles(folder).Any(f => Extensions.Any(e => string.Equals(e, Path.GetExtension(f), StringComparison.OrdinalIgnoreCase))));
 
@@ -344,6 +350,7 @@ namespace YargSongBrowser.Downloads
                     result.Added = SongVideos.FoldersMissingVideo(folder).Count == 0;
                     if (result.Added)
                     {
+                        result.IniChanged = true;
                         result.Source = Chvideo.InstalledSource(output);
                         result.ChartFolder = missing.FirstOrDefault(SongVideos.HasVideo) ?? missing[0];
                     }
@@ -351,17 +358,23 @@ namespace YargSongBrowser.Downloads
                     return results;
                 }
 
-                var cons = _conFiles == null ? new List<string>()
+                // A packed CON (read through YARG's CON reader), or an extracted one (a songs.dta beside its song folders).
+                bool onlyExCon = onlyCon != null && string.Equals(Path.GetFileName(onlyCon), ExConVideos.DtaName, StringComparison.OrdinalIgnoreCase);
+                var cons = _conFiles == null || onlyExCon ? new List<string>()
                     : onlyCon != null ? (File.Exists(onlyCon) ? new List<string> { onlyCon } : new List<string>())
                     : ConVideos.ConsIn(folder);
+                var lists = onlyExCon ? (File.Exists(onlyCon) ? new List<string> { onlyCon } : new List<string>())
+                    : onlyCon != null ? new List<string>()
+                    : ExConVideos.SongListsIn(folder);
                 foreach (string con in cons) RunCon(folder, con, settings, results, onlySubName);
+                foreach (string list in lists) RunExCon(folder, list, settings, results, onlySubName);
                 if (results.Count == 0)
                 {
                     results.Add(new VideoResult
                     {
                         Folder = folder,
                         Name = name,
-                        Reason = SongVideos.HasVideo(folder) || cons.Count > 0 ? "it already has one" : "it isn't an unpacked chart or a CON",
+                        Reason = SongVideos.HasVideo(folder) || cons.Count > 0 || lists.Count > 0 ? "it already has one" : "it isn't an unpacked chart or a CON",
                     });
                 }
             }
@@ -401,68 +414,109 @@ namespace YargSongBrowser.Downloads
             {
                 var result = new VideoResult { Folder = folder, Name = song.Display, Con = con, SubName = song.SubName };
                 results.Add(result);
-                string work = Path.Combine(_workRoot, Guid.NewGuid().ToString("N"));
+                var dtaSong = song;
+                RunMoggSong(result, () => _conFiles.Open(con, dtaSong.Location + ".mogg"), "its audio isn't in the CON", song,
+                    ConVideos.VideoPath(con, song), settings);
+            }
+        }
+
+        /// <summary>
+        /// Every song of an extracted CON (<paramref name="dtaPath"/>, its songs.dta) that has no video yet: one result
+        /// each. Its audio is read from <c>&lt;sub&gt;/&lt;sub&gt;.mogg</c> and the video saved in that folder as
+        /// <c>video.webm</c>, where YARG plays it.
+        /// </summary>
+        private void RunExCon(string folder, string dtaPath, VideoSettings settings, List<VideoResult> results, string onlySubName)
+        {
+            List<DtaSong> songs;
+            try
+            {
+                songs = ExConVideos.Read(dtaPath);
+            }
+            catch (Exception e)
+            {
+                results.Add(new VideoResult { Folder = folder, Name = Path.GetFileName(Path.GetDirectoryName(dtaPath)), Reason = "its song list couldn't be read: " + e.Message });
+                return;
+            }
+
+            foreach (var song in songs.Where(s => onlySubName == null || s.SubName == onlySubName))
+            {
+                string songFolder = ExConVideos.SongFolder(dtaPath, song);
+                if (!Directory.Exists(songFolder) || SongVideos.HasVideo(songFolder)) continue;
+                var result = new VideoResult { Folder = folder, Name = song.Display, ChartFolder = songFolder, SubName = song.SubName };
+                results.Add(result);
+                string mogg = ExConVideos.MoggPath(dtaPath, song);
+                RunMoggSong(result, () => File.Exists(mogg) ? File.OpenRead(mogg) : null, "its audio file isn't there", song,
+                    Path.Combine(songFolder, "video.webm"), settings);
+            }
+        }
+
+        /// <summary>
+        /// One Rock Band song: its audio copied out of its mogg (only an unencrypted one) into a work folder with a small
+        /// song.ini, mixed down when it has more than two channels, chvideo run there, and the video it makes copied to
+        /// <paramref name="target"/> (with the video's own extension).
+        /// </summary>
+        private void RunMoggSong(VideoResult result, Func<Stream> openMogg, string noAudio, DtaSong song, string target, VideoSettings settings)
+        {
+            string work = Path.Combine(_workRoot, Guid.NewGuid().ToString("N"));
+            try
+            {
+                Directory.CreateDirectory(work);
                 try
                 {
-                    Directory.CreateDirectory(work);
-                    try
+                    using (var mogg = openMogg())
+                    using (var audioFile = File.Create(Path.Combine(work, "song.ogg")))
                     {
-                        using (var mogg = _conFiles.Open(con, song.Location + ".mogg"))
-                        using (var audioFile = File.Create(Path.Combine(work, "song.ogg")))
-                        {
-                            result.Reason = mogg == null ? "its audio isn't in the CON" : Mogg.ExtractOgg(mogg, audioFile);
-                        }
+                        result.Reason = mogg == null ? noAudio : Mogg.ExtractOgg(mogg, audioFile);
                     }
-                    catch (Exception e)
-                    {
-                        result.Reason = "its audio couldn't be read: " + e.Message;
-                    }
-                    if (result.Reason != null) continue;
-
-                    // chvideo decodes each audio file to mono with FFmpeg's -ac 1, which can't mix a mogg's 14 or so
-                    // unlabelled channels; mix them here instead (checked on a real CON, "Blood Brothers", 14 channels).
-                    string ogg = Path.Combine(work, "song.ogg");
-                    int channels = Vorbis.Channels(ogg);
-                    if (channels > 2)
-                    {
-                        string mix = RunProgram(_ffmpeg, Vorbis.MixDownArguments(ogg, Path.Combine(work, "song.wav"), channels));
-                        if (!File.Exists(Path.Combine(work, "song.wav")))
-                        {
-                            result.Reason = "its audio couldn't be mixed for syncing: " + Chvideo.FailureReason(mix);
-                            continue;
-                        }
-                        File.Delete(ogg);
-                    }
-
-                    File.WriteAllText(Path.Combine(work, "song.ini"),
-                        "[song]\nname = " + song.Name + "\nartist = " + song.Artist + "\n");
-                    string output = Run(work, settings);
-                    string video = Directory.EnumerateFiles(work).FirstOrDefault(SongVideos.IsVideoFile);
-                    if (video == null && _upkeep?.AfterFailure(output) == true)
-                    {
-                        output = Run(work, settings);
-                        video = Directory.EnumerateFiles(work).FirstOrDefault(SongVideos.IsVideoFile);
-                    }
-                    result.LogFile = WriteLog(song.Display, output);
-
-                    if (video == null)
-                    {
-                        result.Reason = Chvideo.FailureReason(output);
-                        continue;
-                    }
-                    string target = Path.ChangeExtension(ConVideos.VideoPath(con, song), Path.GetExtension(video));
-                    File.Copy(video, target, overwrite: false);
-                    result.Added = true;
-                    result.Source = Chvideo.InstalledSource(output);
                 }
                 catch (Exception e)
                 {
-                    result.Reason = "chvideo couldn't be started: " + e.Message;
+                    result.Reason = "its audio couldn't be read: " + e.Message;
                 }
-                finally
+                if (result.Reason != null) return;
+
+                // chvideo decodes each audio file to mono with FFmpeg's -ac 1, which can't mix a mogg's 14 or so
+                // unlabelled channels; mix them here instead (checked on a real CON, "Blood Brothers", 14 channels).
+                string ogg = Path.Combine(work, "song.ogg");
+                int channels = Vorbis.Channels(ogg);
+                if (channels > 2)
                 {
-                    try { Directory.Delete(work, recursive: true); } catch (Exception) { /* left for the next cleanup */ }
+                    string mix = RunProgram(_ffmpeg, Vorbis.MixDownArguments(ogg, Path.Combine(work, "song.wav"), channels));
+                    if (!File.Exists(Path.Combine(work, "song.wav")))
+                    {
+                        result.Reason = "its audio couldn't be mixed for syncing: " + Chvideo.FailureReason(mix);
+                        return;
+                    }
+                    File.Delete(ogg);
                 }
+
+                File.WriteAllText(Path.Combine(work, "song.ini"),
+                    "[song]\nname = " + song.Name + "\nartist = " + song.Artist + "\n");
+                string output = Run(work, settings);
+                string video = Directory.EnumerateFiles(work).FirstOrDefault(SongVideos.IsVideoFile);
+                if (video == null && _upkeep?.AfterFailure(output) == true)
+                {
+                    output = Run(work, settings);
+                    video = Directory.EnumerateFiles(work).FirstOrDefault(SongVideos.IsVideoFile);
+                }
+                result.LogFile = WriteLog(song.Display, output);
+
+                if (video == null)
+                {
+                    result.Reason = Chvideo.FailureReason(output);
+                    return;
+                }
+                File.Copy(video, Path.ChangeExtension(target, Path.GetExtension(video)), overwrite: false);
+                result.Added = true;
+                result.Source = Chvideo.InstalledSource(output);
+            }
+            catch (Exception e)
+            {
+                result.Reason = "chvideo couldn't be started: " + e.Message;
+            }
+            finally
+            {
+                try { Directory.Delete(work, recursive: true); } catch (Exception) { /* left for the next cleanup */ }
             }
         }
 

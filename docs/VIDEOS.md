@@ -55,6 +55,10 @@ Checked here with two real CONs from Rhythmverse and the nightly b4513 YARG.Core
 
 **Flatpak:** inside a Flatpak sandbox the host's programs aren't visible, so the plugin runs chvideo through `flatpak-spawn --host`. That only works if the sandbox is allowed to talk to the host (`org.freedesktop.Flatpak`); otherwise the toast says chvideo couldn't be started. Not yet tried.
 
+## Extracted CONs (1.6.0)
+
+Crono141's unencrypted "Sweet Child o' Mine" (and three more) were refused: they came from Rhythmverse as zips of an extracted CON, `songs/songs.dta` beside `songs/<sub>/<sub>.mogg`, `.mid` and `gen/`, which YARG lists as `EntryType.ExCON` with `ActualLocation` = `songs/<sub>`. `ExConVideos` (`src/Downloads/ConAudio.cs`) finds such song lists in a download, and `VideoFinder.RunExCon` reads each song's mogg from its folder, with the same unencrypted-only check, mixdown and work folder as a packed CON (`RunMoggSong`, shared). The video goes in the song's own folder as `video.webm`: YARG.Core's `UnpackedConsolePackageEntry.LoadBackground` looks there for `bg`, `background` or `video`, and checks only the `.mid`'s time, so no rescan (`VideoResult.IniChanged` is false). Delete Video deletes it there.
+
 ## Any song in the library, and fixing a bad video (1.6.0)
 
 Crono141 got two videos that didn't line up in his first tests and asked to delete a video or fetch a different one, for any song in the library, not only downloads. The Library screen (docs/LIBRARY.md, "The Library screen") does it:

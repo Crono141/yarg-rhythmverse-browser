@@ -63,6 +63,9 @@ namespace YargSongBrowser.Game
         /// </summary>
         public const string LibraryScreen = "LibraryScreen";
 
+        /// <summary>Play on the Library screen: the song set the way the music library does, then difficulty select.</summary>
+        public const string PlaySong = "PlaySong";
+
         private const string MenuManager = "YARG.Menu.MenuManager";
         private const string Navigation = "YARG.Menu.Navigation.";
         private const string LIB = "YARG.Menu.MusicLibrary.";
@@ -225,6 +228,15 @@ namespace YargSongBrowser.Game
             new HookTarget(LibraryScreen, "YARG.Settings.SettingsManager+SettingContainer", "SongFolders", MemberKind.Field),
             new HookTarget(LibraryScreen, "YARG.Settings.SettingsManager", "SaveSettings", MemberKind.Method),
             new HookTarget(LibraryScreen, "YARG.Helpers.PathHelper", "SetlistPath", MemberKind.Property),
+
+            // ---- PlaySong: as the music library's SongViewType.PrimaryButtonClick (YargProbe.Play)
+            new HookTarget(PlaySong, "YARG.GlobalVariables", "State", MemberKind.Field),
+            new HookTarget(PlaySong, "YARG.PersistentState", "SetPlaybackSong", MemberKind.Method),
+            new HookTarget(PlaySong, "YARG.PersistentState", "IsPractice", MemberKind.Field),
+            new HookTarget(PlaySong, "YARG.PersistentState", "CurrentReplay", MemberKind.Field),
+            new HookTarget(PlaySong, "YARG.PersistentState", "PlayingWithReplay", MemberKind.Field),
+            new HookTarget(PlaySong, MenuManager + "+Menu", "DifficultySelect", MemberKind.Field),
+            new HookTarget(PlaySong, MenuManager, "PushMenu", MemberKind.Method),
 
             // YARG's own CON reader: the file list and a stream for one file (docs/VIDEOS.md, "CONs").
             new HookTarget(ConVideos, "YARG.Core.IO.CONFile", "TryParseListings", MemberKind.Method),

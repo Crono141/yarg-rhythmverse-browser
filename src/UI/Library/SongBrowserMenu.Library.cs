@@ -405,9 +405,9 @@ namespace YargSongBrowser.UI.Library
         {
             var finder = Services.Videos;
             if (finder == null) return false;
-            return song.Kind == SongKind.Con
-                ? finder.IsQueued(System.IO.Path.GetDirectoryName(song.Location), song.SubName) || finder.IsQueued(System.IO.Path.GetDirectoryName(song.Location))
-                : finder.IsQueued(song.Location);
+            return song.Kind == SongKind.Folder
+                ? finder.IsQueued(song.Location)
+                : finder.IsQueued(song.VideoFolder, song.SubName) || finder.IsQueued(song.VideoFolder);
         }
 
         private void UpdateLibrarySidebar()
@@ -421,9 +421,8 @@ namespace YargSongBrowser.UI.Library
                 return;
             }
             _sidebar.ShowDetails(Details(row));
-            var actions = ActionsFor(row);
-            var primary = actions.FirstOrDefault();
-            _sidebar.SetButton(primary.Text ?? row.Status, primary.Action != null);
+            // Like Green, the button opens the song's actions (Crono141: one place for everything, Play first).
+            _sidebar.SetButton("Song Actions", ActionsFor(row).Count > 0);
         }
 
         private static string Date(DateTime at) =>
@@ -489,13 +488,8 @@ namespace YargSongBrowser.UI.Library
             else SetIndexTo(v => v == row);
         }
 
-        /// <summary>The sidebar's button: the first of the song's actions.</summary>
-        private void RunPrimaryAction(LibraryRowType row)
-        {
-            var primary = ActionsFor(row).FirstOrDefault();
-            if (primary.Action == null) return;
-            primary.Action();
-        }
+        /// <summary>The sidebar's button: the song's actions, as Green.</summary>
+        private void RunPrimaryAction(LibraryRowType row) => OpenActions(row);
 
         /// <summary>Green: the selected song's actions.</summary>
         private void OpenActions(LibraryRowType row)
@@ -552,7 +546,10 @@ namespace YargSongBrowser.UI.Library
             }
 
             var song = row.Song;
-            if (row.View == LibraryView.Hidden || (row.Hidden != null && song != null))
+            bool isHidden = row.View == LibraryView.Hidden || (row.Hidden != null && song != null);
+            if (song != null && !isHidden)
+                items.Add(new BrowserPopup.Item("Play", () => StartCoroutine(NextFrame(() => Play(song)))));
+            if (isHidden)
             {
                 var hidden = row.Hidden ?? Choices.Hidden.FirstOrDefault(h => h.Hash == song?.Hash);
                 if (hidden != null) items.Add(new BrowserPopup.Item("Unhide", () => LibraryActions.Unhide(hidden)));
@@ -581,6 +578,26 @@ namespace YargSongBrowser.UI.Library
             if (folder != null) items.Add(new BrowserPopup.Item("Open Song Folder", () => OpenFolder(folder)));
             if (download != null) AddSongPage(items, download);
             return items;
+        }
+
+        /// <summary>Play: on to difficulty select, as from the music library.</summary>
+        private static void Play(LibrarySong song)
+        {
+            try
+            {
+                if (Plugin.Hooks != null && !Plugin.Hooks.IsFeatureAvailable(HookTargets.PlaySong))
+                {
+                    Notify.Info("This YARG version can't start a song from here. Play it from Quickplay.");
+                    return;
+                }
+                if (!YargProbe.Play(song))
+                    Notify.Info($"{song.Display} isn't in YARG's song list right now (hidden, or changed since). Read the Library Again, or play it from Quickplay.");
+            }
+            catch (Exception e)
+            {
+                Plugin.Log.LogWarning($"Playing {song.Display} from the Library screen failed: {e}");
+                Notify.Error("Couldn't start the song from here. Play it from Quickplay.");
+            }
         }
 
         private void AddVideoActions(List<BrowserPopup.Item> items, LibrarySong song, bool hasVideo)
@@ -679,9 +696,7 @@ namespace YargSongBrowser.UI.Library
             }
             if (!song.CanTakeVideo)
             {
-                Notify.Info(song.Kind == SongKind.Sng
-                    ? $"{song.Display} is a .sng file: chvideo can't add a video to one."
-                    : $"chvideo can't add a video to {song.Display}.");
+                Notify.Info($"{song.Display} is a .sng file: chvideo can't add a video to one.");
                 return;
             }
             if (IsFindingVideo(song)) return;

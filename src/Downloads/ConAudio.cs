@@ -272,4 +272,62 @@ namespace YargSongBrowser.Downloads
             return names.Distinct().Any(n => Extensions.Any(e => File.Exists(Path.Combine(folder, n + e))));
         }
     }
+
+    /// <summary>
+    /// Videos for an extracted CON: a <c>songs.dta</c> beside one folder per song (<c>&lt;sub&gt;/&lt;sub&gt;.mogg</c>,
+    /// <c>.mid</c>, <c>gen/</c>), as Rhythmverse often serves Rock Band customs zipped. YARG (YARG.Core's
+    /// <c>UnpackedConsolePackageEntry.LoadBackground</c>) plays <c>bg</c>, <c>background</c> or <c>video</c> from the
+    /// song's own folder, and checks only the .mid's time, so a video added there needs no rescan.
+    /// </summary>
+    public static class ExConVideos
+    {
+        public const string DtaName = "songs.dta";
+
+        /// <summary>Every songs.dta at or under <paramref name="root"/> (an extracted CON's song list).</summary>
+        public static List<string> SongListsIn(string root)
+        {
+            if (!Directory.Exists(root)) return new List<string>();
+            try
+            {
+                return Directory.EnumerateFiles(root, "*", SearchOption.AllDirectories)
+                    .Where(f => string.Equals(Path.GetFileName(f), DtaName, StringComparison.OrdinalIgnoreCase))
+                    .ToList();
+            }
+            catch (Exception)
+            {
+                return new List<string>();
+            }
+        }
+
+        /// <summary>The songs.dta of the extracted CON a song folder belongs to (in the folder above it), or null.</summary>
+        public static string SongListFor(string songFolder)
+        {
+            string parent = Path.GetDirectoryName((songFolder ?? "").TrimEnd('/', '\\'));
+            if (string.IsNullOrEmpty(parent) || !Directory.Exists(parent)) return null;
+            return Directory.EnumerateFiles(parent).FirstOrDefault(f => string.Equals(Path.GetFileName(f), DtaName, StringComparison.OrdinalIgnoreCase));
+        }
+
+        public static string SongFolder(string dtaPath, DtaSong song) => Path.Combine(Path.GetDirectoryName(dtaPath) ?? "", song.SubName);
+
+        public static string MoggPath(string dtaPath, DtaSong song) => Path.Combine(SongFolder(dtaPath, song), song.SubName + ".mogg");
+
+        public static List<DtaSong> Read(string dtaPath) => Dta.ReadSongs(File.ReadAllBytes(dtaPath));
+
+        /// <summary>A quick check: some song of an extracted CON under <paramref name="root"/> has its mogg and no video.</summary>
+        public static bool MayNeedVideo(string root)
+        {
+            foreach (string dta in SongListsIn(root))
+            {
+                try
+                {
+                    if (Read(dta).Any(s => File.Exists(MoggPath(dta, s)) && !SongVideos.HasVideo(SongFolder(dta, s)))) return true;
+                }
+                catch (Exception)
+                {
+                    // An unreadable song list: nothing to do there.
+                }
+            }
+            return false;
+        }
+    }
 }

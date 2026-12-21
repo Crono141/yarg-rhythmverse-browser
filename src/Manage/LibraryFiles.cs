@@ -141,7 +141,7 @@ namespace YargSongBrowser.Manage
         {
             var result = new VideoDeletion();
             if (song.Kind == SongKind.Sng) { result.Error = "its video is inside the .sng file"; return result; }
-            if (!song.CanTakeVideo) { result.Error = "it isn't an unpacked chart or a CON"; return result; }
+            if (!song.CanTakeVideo) { result.Error = "it isn't an unpacked chart or a Rock Band song"; return result; }
             var files = song.VideoFiles();
             if (files.Count == 0)
             {

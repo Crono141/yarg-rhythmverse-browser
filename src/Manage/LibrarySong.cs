@@ -60,6 +60,7 @@ namespace YargSongBrowser.Manage
                 switch (Kind)
                 {
                     case SongKind.Folder:
+                    case SongKind.ExCon:
                         return SongVideos.HasVideo(Location);
                     case SongKind.Con:
                         return ConVideos.HasVideo(Location, new DtaSong { ShortName = SubName, Location = "songs/" + SubName + "/" + SubName });
@@ -85,6 +86,7 @@ namespace YargSongBrowser.Manage
                 switch (Kind)
                 {
                     case SongKind.Folder:
+                    case SongKind.ExCon:
                         if (Directory.Exists(Location)) files.AddRange(Directory.EnumerateFiles(Location).Where(SongVideos.IsVideoFile));
                         break;
                     case SongKind.Con:
@@ -103,8 +105,22 @@ namespace YargSongBrowser.Manage
             return files;
         }
 
-        /// <summary>chvideo can give it a video: an unpacked chart, or a song in a packed CON.</summary>
-        public bool CanTakeVideo => Kind == SongKind.Folder || Kind == SongKind.Con;
+        /// <summary>chvideo can give it a video: an unpacked chart, or a song in a packed or extracted CON.</summary>
+        public bool CanTakeVideo => Kind != SongKind.Sng;
+
+        /// <summary>The folder chvideo is run for: the chart's own, or the one holding the CON or the extracted CON's songs.dta.</summary>
+        public string VideoFolder => Kind == SongKind.Folder ? Location : Path.GetDirectoryName(Location) ?? "";
+
+        /// <summary>
+        /// For a CON song, which package it's in: the CON file, or the extracted CON's songs.dta (null if that's
+        /// missing). Null for an unpacked chart.
+        /// </summary>
+        public string VideoPackage => Kind switch
+        {
+            SongKind.Con => Location,
+            SongKind.ExCon => ExConVideos.SongListFor(Location),
+            _ => null,
+        };
 
         internal static readonly string[] VideoExtensions = { ".mp4", ".mov", ".webm", ".mkv" };
     }
