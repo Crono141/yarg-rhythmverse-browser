@@ -709,10 +709,10 @@ namespace YargSongBrowser.UI.Library
             if (BrowseOptions.ReverseAvailable(sort, searching, store))
             {
                 bool descending = SongSorts.DefaultDescending(sort) != Plugin.BrowseReverse.Value;
-                items.Add(new BrowserPopup.Item($"Reverse Order (now {BrowseOptions.Direction(sort, descending)})", ToggleReverse));
+                items.Add(new BrowserPopup.Item($"Order: {BrowseOptions.Direction(sort, descending)}", ToggleReverse));
             }
             if (!searching && !store.CanBrowseBy(SongSort.Title, false))
-                items.Add(new BrowserPopup.Item($"{store.Name} lists its newest songs only. Search to sort.", () => { }, close: false));
+                items.Add(new BrowserPopup.Item("Newest Only: Search", () => { }, close: false));
             return items;
         });
 
@@ -769,7 +769,7 @@ namespace YargSongBrowser.UI.Library
             var chosen = BrowseOptions.ParseParts(_pendingParts);
             var items = BrowseOptions.Parts.Select(p => new BrowserPopup.Item(p.Label,
                 () => _pendingParts = BrowseOptions.TogglePart(_pendingParts, p.Code), chosen.Contains(p.Code), close: false)).ToList();
-            items.Add(new BrowserPopup.Item($"Apply: {BrowseOptions.PartsLabel(_pendingParts)}", ApplyParts));
+            items.Add(new BrowserPopup.Item($"Apply: {BrowseOptions.PartsShort(_pendingParts)}", ApplyParts));
             return items;
         }
 
@@ -817,24 +817,24 @@ namespace YargSongBrowser.UI.Library
                 if (action == RowAction.Busy && item != null)
                     items.Add(new BrowserPopup.Item("Cancel Download", () => Services.Queue?.Cancel(item)));
                 if (song.DetailUrl.Length > 0)
-                    items.Add(new BrowserPopup.Item($"Open Song Page on {Services.Sources.Get(song.Source)?.Name ?? song.Source}",
+                    items.Add(new BrowserPopup.Item("Open Song Page",
                         () => Application.OpenURL(song.DetailUrl)));
             }
 
-            items.Add(new BrowserPopup.Item("Browse Store: " + Services.BrowseStore.Name, OpenStorePopup, close: false));
-            items.Add(new BrowserPopup.Item("Parts: " + BrowseOptions.PartsLabel(Plugin.BrowseParts.Value), OpenPartsPopup, close: false));
+            items.Add(new BrowserPopup.Item("Store: " + Services.BrowseStore.Name, OpenStorePopup, close: false));
+            items.Add(new BrowserPopup.Item("Parts: " + BrowseOptions.PartsShort(Plugin.BrowseParts.Value), OpenPartsPopup, close: false));
             items.Add(new BrowserPopup.Item("Song Previews: " + (Plugin.Previews.Value ? "On" : "Off"), () =>
             {
                 Plugin.Previews.Value = !Plugin.Previews.Value;
                 _preview.Stop();
                 if (Plugin.Previews.Value) _preview.Select((CurrentSelection as SongRowType)?.Song);
             }, close: false));
-            items.Add(new BrowserPopup.Item("Hide Songs in My Library: " + (Plugin.HideInLibrary.Value ? "On" : "Off"), () =>
+            items.Add(new BrowserPopup.Item("Hide Owned Songs: " + (Plugin.HideInLibrary.Value ? "On" : "Off"), () =>
             {
                 Plugin.HideInLibrary.Value = !Plugin.HideInLibrary.Value;
                 Results.Refilter();
             }, close: false));
-            items.Add(new BrowserPopup.Item("Download Video Backgrounds: " + (Plugin.VideoBackgrounds.Value ? "On" : "Off"), () =>
+            items.Add(new BrowserPopup.Item("Encore Videos: " + (Plugin.VideoBackgrounds.Value ? "On" : "Off"), () =>
             {
                 Plugin.VideoBackgrounds.Value = !Plugin.VideoBackgrounds.Value;
                 Notify.Info(Plugin.VideoBackgrounds.Value
@@ -842,7 +842,7 @@ namespace YargSongBrowser.UI.Library
                     : "Chorus Encore charts download without their video backgrounds (much smaller).");
             }, close: false));
             bool chvideo = BrowserServices.Instance.Videos != null;
-            items.Add(new BrowserPopup.Item("Find Music Videos: " + (!chvideo ? "Not Set Up" : Plugin.FindVideos.Value ? "On" : "Off"), () =>
+            items.Add(new BrowserPopup.Item("Music Videos: " + (!chvideo ? "Not Set Up" : Plugin.FindVideos.Value ? "On" : "Off"), () =>
             {
                 if (!chvideo)
                 {
@@ -860,11 +860,11 @@ namespace YargSongBrowser.UI.Library
                 {
                     Plugin.VideoFanUploads.Value = !Plugin.VideoFanUploads.Value;
                 }, close: false));
-                items.Add(new BrowserPopup.Item("Minimum Video Quality: " + VideoHeightLabel(Plugin.VideoMinHeight.Value), () =>
+                items.Add(new BrowserPopup.Item("Video Quality: " + VideoHeightLabel(Plugin.VideoMinHeight.Value), () =>
                 {
                     Plugin.VideoMinHeight.Value = NextVideoHeight(Plugin.VideoMinHeight.Value);
                 }, close: false));
-                items.Add(new BrowserPopup.Item("Find Videos for Earlier Downloads", FindVideosForEarlierDownloads));
+                items.Add(new BrowserPopup.Item("Videos for Downloads", FindVideosForEarlierDownloads));
             }
             AddVideoToolItems(items);
             items.Add(new BrowserPopup.Item("Hide Rock Band CONs: " + (Plugin.HideCons.Value ? "On" : "Off"), () =>
@@ -875,10 +875,10 @@ namespace YargSongBrowser.UI.Library
 
             string folder = DownloadFolder.Current;
             // The picker opens a frame after the popup has closed, so the two never hold input at the same time.
-            items.Add(new BrowserPopup.Item("Download Folder: " + folder, () => StartCoroutine(NextFrame(() =>
+            items.Add(new BrowserPopup.Item("Change Download Folder", () => StartCoroutine(NextFrame(() =>
                 FileExplorerHelper.OpenChooseFolder(folder, FolderActions.Change)))));
             if (!DownloadFolder.InYargSongFolders(folder))
-                items.Add(new BrowserPopup.Item("Add Download Folder to YARG's Song Folders", () => FolderActions.Change(folder)));
+                items.Add(new BrowserPopup.Item("Add Folder to Library", () => FolderActions.Change(folder)));
             items.Add(new BrowserPopup.Item("Open Download Folder", FolderActions.Open));
             return items;
         }

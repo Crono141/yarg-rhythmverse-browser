@@ -517,9 +517,10 @@ namespace YargSongBrowser.UI.Library
             {
                 var removed = row.Removed;
                 items.Add(new BrowserPopup.Item("Put It Back", () => _ = LibraryActions.Restore(removed)));
-                items.Add(new BrowserPopup.Item("Delete for Good...", () => Confirm($"Delete {removed.Display} for good?",
-                    "Delete It for Good", () => _ = LibraryActions.DeleteForGood(new[] { removed })), close: false));
-                items.Add(new BrowserPopup.Item("Open Removed Songs Folder", () => OpenFolder(System.IO.Path.GetDirectoryName(removed.StoredPath))));
+                items.Add(new BrowserPopup.Item("Delete for Good...", () => Confirm("Delete for Good?",
+                    $"{removed.Display} will be deleted, not moved: it can't be put back.",
+                    "Delete It", () => _ = LibraryActions.DeleteForGood(new[] { removed })), close: false));
+                items.Add(new BrowserPopup.Item("Open Removed Folder", () => OpenFolder(System.IO.Path.GetDirectoryName(removed.StoredPath))));
                 return items;
             }
 
@@ -608,9 +609,9 @@ namespace YargSongBrowser.UI.Library
                 var pack = _songs.Where(s => s.Kind == SongKind.Con && DownloadFolderRules.SamePath(s.Location, song.Location)).ToList();
                 if (pack.Count > 1)
                 {
-                    items.Add(new BrowserPopup.Item("Remove Song...", () => Confirm(
-                        $"{System.IO.Path.GetFileName(song.Location)} holds {pack.Count} songs. Removing one removes them all.",
-                        $"Remove All {pack.Count} Songs", () => _ = LibraryActions.Remove(song, pack)), close: false));
+                    items.Add(new BrowserPopup.Item("Remove Song...", () => Confirm("Remove Whole Pack?",
+                        $"{System.IO.Path.GetFileName(song.Location)} is a CON holding {pack.Count} songs. Removing one removes them all.",
+                        $"Remove All {pack.Count}", () => _ = LibraryActions.Remove(song, pack)), close: false));
                     return;
                 }
             }
@@ -621,16 +622,25 @@ namespace YargSongBrowser.UI.Library
         {
             var file = download.Song;
             if (file.DetailUrl.Length > 0)
-                items.Add(new BrowserPopup.Item($"Open Song Page on {Services.Sources.Get(file.Source)?.Name ?? file.Source}",
+                items.Add(new BrowserPopup.Item("Open Song Page",
                     () => Application.OpenURL(file.DetailUrl)));
         }
 
         /// <summary>A yes-or-no popup in place of the one open (or a new one).</summary>
-        private void Confirm(string question, string yes, Action action) => _popup.Show(question, () => new[]
+        /// <summary>
+        /// A yes-or-no popup in place of the one open (or a new one). The popup's header is one short line (about 24
+        /// letters fit), so the details come in a toast beside it.
+        /// </summary>
+        private void Confirm(string header, string detail, string yes, Action action)
         {
-            new BrowserPopup.Item(yes, action),
-            new BrowserPopup.Item("Cancel", () => { }),
-        });
+            if (!string.IsNullOrEmpty(detail)) Notify.Info(detail);
+            _popup.Show(header, () => new[]
+            {
+                new BrowserPopup.Item(yes, action),
+                new BrowserPopup.Item("Cancel", () => { }),
+            });
+        }
+
 
         private void Retry(DownloadEntry entry)
         {
@@ -677,7 +687,7 @@ namespace YargSongBrowser.UI.Library
             if (IsFindingVideo(song)) return;
             if (view.HasVideo)
             {
-                _popup.Show($"{song.Title} has a video", () => new[]
+                _popup.Show("Video", () => new[]
                 {
                     new BrowserPopup.Item("Find Different Video", () => LibraryActions.FindDifferentVideo(song)),
                     new BrowserPopup.Item("Delete Video", () => _ = LibraryActions.DeleteVideo(song)),
@@ -694,13 +704,13 @@ namespace YargSongBrowser.UI.Library
         {
             var items = new List<BrowserPopup.Item>
             {
-                new BrowserPopup.Item("Show List: " + LibraryViews.Title(_view), OpenViewPopup, close: false),
+                new BrowserPopup.Item("List: " + LibraryViews.Title(_view), OpenViewPopup, close: false),
             };
             if (_view == LibraryView.NoVideo && _rows.Count > 0)
             {
                 var songs = _rows.Where(r => r.Song != null).Select(r => r.Song).ToList();
-                items.Add(new BrowserPopup.Item($"Find Videos for These {songs.Count:N0} Songs...", () => Confirm(
-                    $"Look for music videos for {songs.Count:N0} songs? chvideo does one at a time, about a minute each.",
+                items.Add(new BrowserPopup.Item("Find All Their Videos...", () => Confirm($"Find {songs.Count:N0} Videos?",
+                    $"chvideo looks for {songs.Count:N0} music videos in the background, one at a time, about a minute each.",
                     "Find Them", () =>
                     {
                         if (Services.Videos == null) VideoToolsSetup.Offer(fromDownload: false);
@@ -708,10 +718,10 @@ namespace YargSongBrowser.UI.Library
                     }), close: false));
             }
             if (_view == LibraryView.Downloaded || _view == LibraryView.InProgress)
-                items.Add(new BrowserPopup.Item("Find Videos for All Downloads", FindVideosForEarlierDownloads));
+                items.Add(new BrowserPopup.Item("Videos for Downloads", FindVideosForEarlierDownloads));
             if (_view == LibraryView.Failed && _rows.Count > 0)
             {
-                items.Add(new BrowserPopup.Item("Clear Failed and Cancelled", () =>
+                items.Add(new BrowserPopup.Item("Clear Failed List", () =>
                 {
                     Services.History.Clear();
                     Services.Queue?.ClearFinished();
@@ -721,8 +731,9 @@ namespace YargSongBrowser.UI.Library
             if (_view == LibraryView.Removed && Choices.Removed.Count > 0)
             {
                 var all = Choices.Removed;
-                items.Add(new BrowserPopup.Item("Empty Removed Songs...", () => Confirm(
-                    $"Delete all {all.Count} removed songs for good?", "Delete Them All", () => _ = LibraryActions.DeleteForGood(all)), close: false));
+                items.Add(new BrowserPopup.Item("Empty Removed Songs...", () => Confirm("Empty Removed Songs?",
+                    $"All {all.Count} removed songs will be deleted for good: they can't be put back.",
+                    "Delete Them All", () => _ = LibraryActions.DeleteForGood(all)), close: false));
             }
             if (_view == LibraryView.Hidden && Choices.Hidden.Count > 0)
             {
@@ -741,21 +752,22 @@ namespace YargSongBrowser.UI.Library
                 Refresh(force: true);
             }));
             string folder = DownloadFolder.Current;
-            items.Add(new BrowserPopup.Item("Download Folder: " + folder, () => StartCoroutine(NextFrame(() =>
+            items.Add(new BrowserPopup.Item("Change Download Folder", () => StartCoroutine(NextFrame(() =>
                 FileExplorerHelper.OpenChooseFolder(folder, FolderActions.Change)))));
             items.Add(new BrowserPopup.Item("Open Download Folder", FolderActions.Open));
-            items.Add(new BrowserPopup.Item("Back to the Song Browser", () => StartCoroutine(NextFrame(() => SetLibraryMode(false, _view)))));
+            items.Add(new BrowserPopup.Item("Back to Song Browser", () => StartCoroutine(NextFrame(() => SetLibraryMode(false, _view)))));
             return items;
         }
 
         /// <summary>The download folder is changing and the old one has downloads: move them, or keep them where they are?</summary>
         internal void AskToMoveDownloads(string input, string target, string old, int count)
         {
-            string plural = count == 1 ? "download" : "downloads";
-            _popup.Show($"Move your {count} {plural} to the new folder?", () => new[]
+            string plural = count == 1 ? "Download" : "Downloads";
+            Notify.Info($"{old} has {count} {plural.ToLowerInvariant()}. Move them to {target}, or keep them where they are (new songs go to the new folder).");
+            _popup.Show($"Move {count} {plural}?", () => new[]
             {
-                new BrowserPopup.Item($"Move Them to {target}", () => _ = FolderActions.Apply(input, old, move: true, keepOld: false)),
-                new BrowserPopup.Item($"Keep Them in {old}", () => _ = FolderActions.Apply(input, old, move: false, keepOld: true)),
+                new BrowserPopup.Item("Move Them", () => _ = FolderActions.Apply(input, old, move: true, keepOld: false)),
+                new BrowserPopup.Item("Keep Them There", () => _ = FolderActions.Apply(input, old, move: false, keepOld: true)),
                 new BrowserPopup.Item("Cancel", () => { }),
             });
         }
@@ -765,7 +777,7 @@ namespace YargSongBrowser.UI.Library
         private static bool _pendingVideoSetup;
 
         /// <summary>Asks whether to set up the music video tools: on the page if it's showing, else opens it to ask there.</summary>
-        /// <param name="question">Another wording of the question, when there's a reason to ask (a chvideo that can't skip).</param>
+        /// <param name="question">Why it's asked, when there's a reason (a chvideo that can't skip); shown in a toast.</param>
         public static void AskVideoSetup(string question = null)
         {
             var page = FindAnyObjectByType<SongBrowserMenu>(FindObjectsInactive.Exclude);
@@ -790,7 +802,8 @@ namespace YargSongBrowser.UI.Library
                 Notify.Info("The music video tools are still being set up.");
                 return;
             }
-            _popup.Show(question ?? VideoToolsSetup.Question, () => new[]
+            Notify.Info(question ?? VideoToolsSetup.Question);
+            _popup.Show(VideoToolsSetup.Header, () => new[]
             {
                 new BrowserPopup.Item("Set Up", VideoToolsSetup.Start),
                 new BrowserPopup.Item("Not Now", VideoToolsSetup.Decline),
@@ -803,18 +816,17 @@ namespace YargSongBrowser.UI.Library
             var tools = Services.Tools;
             if (VideoToolsSetup.Running)
             {
-                items.Add(new BrowserPopup.Item("Setting Up Music Videos...", null));
+                items.Add(new BrowserPopup.Item("Setting Up Videos...", null));
                 return;
             }
             if (tools.IsInstalled)
             {
-                string when = tools.LastUpdated is DateTime at ? " (" + at.ToLocalTime().ToString("MMM d", CultureInfo.InvariantCulture) + ")" : "";
-                items.Add(new BrowserPopup.Item("Update Music Video Tools" + when, VideoToolsSetup.Update));
-                items.Add(new BrowserPopup.Item("Update Video Tools Automatically: " + (Plugin.UpdateVideoTools.Value ? "On" : "Off"),
+                items.Add(new BrowserPopup.Item("Update Video Tools", VideoToolsSetup.Update));
+                items.Add(new BrowserPopup.Item("Auto-Update Tools: " + (Plugin.UpdateVideoTools.Value ? "On" : "Off"),
                     () => Plugin.UpdateVideoTools.Value = !Plugin.UpdateVideoTools.Value, close: false));
                 return;
             }
-            items.Add(new BrowserPopup.Item(Services.Videos == null ? "Set Up Music Videos..." : "Set Up the Song Browser's Own Video Tools...",
+            items.Add(new BrowserPopup.Item(Services.Videos == null ? "Set Up Music Videos..." : "Set Up Video Tools...",
                 ShowVideoSetup, close: false));
         }
 

@@ -61,6 +61,16 @@ namespace YargSongBrowser.Browse
             return string.Join(" + ", Parts.Where(p => codes.Contains(p.Code)).Select(p => p.Label));
         }
 
+        /// <summary>
+        /// <see cref="PartsLabel"/> short enough for a popup entry (about 24 letters fit, with "Parts: "): a long mix of
+        /// parts becomes "4 Parts".
+        /// </summary>
+        public static string PartsShort(string config)
+        {
+            string label = PartsLabel(config);
+            return label.Length <= 16 ? label : $"{ParseParts(config).Length} Parts";
+        }
+
         /// <summary>Adds the part if it's missing, removes it if it's there.</summary>
         public static string TogglePart(string config, string code)
         {

@@ -6,7 +6,7 @@ A BepInEx 5 plugin for [YARG](https://github.com/YARC-Official/YARG) that adds a
 
 ## What it does
 
-- **Two stores.** Browsing lists one store, picked under More Options (Browse Store: Rhythmverse or Chorus Encore). A search asks both and lists their songs together in one sorted list; each row ends with the store's icon (Rhythmverse's infinity, Encore's "CE"). Scrolling near the end loads the next page from each store. (YARG Charts, the third site in the plan, lists Rhythmverse's own songs, so searching Rhythmverse covers it: docs/ENCORE.md.)
+- **Two stores.** Browsing lists one store, picked under More Options (Store: Rhythmverse or Chorus Encore). A search asks both and lists their songs together in one sorted list; each row ends with the store's icon (Rhythmverse's infinity, Encore's "CE"). Scrolling near the end loads the next page from each store. (YARG Charts, the third site in the plan, lists Rhythmverse's own songs, so searching Rhythmverse covers it: docs/ENCORE.md.)
 - **A page that looks and works like YARG's music library.** The main menu's **Song Browser** entry opens a copy of the music library page: the search bar, the "SORTED BY …" header, the song list with section headers, and the sidebar with album art, source, charter, album, genre, year, length, content rating and the instrument difficulty rings, all filled in before you download.
 - **Sort** (Blue) by Song, Artist, Charter, Duration, Year, Date Added or Most Downloaded (and Most Thanked while searching), either way round. Browsing Chorus Encore lists its newest charts only (it has no other order); search to sort its songs. Clicking the sort header or the parts label with a mouse opens the same menus; the arrows reverse the order.
 - **Filter by parts** (hold Blue): Full Band (guitar, bass, drums, vocals) by default; tick any mix of parts. Yellow toggles keys.
@@ -100,24 +100,24 @@ What Set Up downloads, all into one folder of its own: `~/.local/share/YargPlugi
 
 It takes about 450 MB with your system's FFmpeg (CachyOS and Bazzite have one), and up to about 650 MB with its own. Only 64-bit Linux and Windows are supported.
 
-**Updates:** YouTube changes its site now and then, which breaks yt-dlp until a new version is out. With **Update Video Tools Automatically** on (More Options, or `[Videos] UpdateToolsAutomatically`, on by default), the plugin reinstalls chvideo with the newest yt-dlp once a week, and at once when a video search fails the way a YouTube change makes it fail (then it tries that song again). **Update Music Video Tools** in More Options does it by hand.
+**Updates:** YouTube changes its site now and then, which breaks yt-dlp until a new version is out. With **Auto-Update Tools** on (More Options, or `[Videos] UpdateToolsAutomatically`, on by default), the plugin reinstalls chvideo with the newest yt-dlp once a week, and at once when a video search fails the way a YouTube change makes it fail (then it tries that song again). **Update Video Tools** in More Options does it by hand.
 
-**Your own chvideo:** if you've installed chvideo yourself (`uv tool install chvideo`, on the PATH or in `~/.local/bin`), it's used and nothing is set up, unless you choose More Options → Set Up the Song Browser's Own Video Tools. `[Videos] ChvideoPath` names a chvideo to use whatever else is there.
+**Your own chvideo:** if you've installed chvideo yourself (`uv tool install chvideo`, on the PATH or in `~/.local/bin`), it's used and nothing is set up, unless you choose More Options → **Set Up Video Tools**. `[Videos] ChvideoPath` names a chvideo to use whatever else is there.
 
-On the Library screen, Green and Yellow find a song's video, or a different one (see below). In More Options (Orange): **Find Music Videos** (on by default; it says "Not Set Up" until there's a chvideo), **Accept Fan Uploads** (old videos are often only on YouTube as fan re-uploads; lyric videos, covers and live versions are still turned down), **Minimum Video Quality** (480p by default; Any, 720p or 1080p), and **Find Videos for Earlier Downloads**.
+On the Library screen, Green and Yellow find a song's video, or a different one (see below). In More Options (Orange): **Music Videos** (on by default; it says "Not Set Up" until there's a chvideo), **Accept Fan Uploads** (old videos are often only on YouTube as fan re-uploads; lyric videos, covers and live versions are still turned down), **Video Quality** (480p by default; Any, 720p or 1080p), and **Videos for Downloads** (finds videos for earlier downloads).
 
-Unpacked charts and Rock Band CONs can get a video. For a CON, the plugin copies the song's audio out of it (only when the audio isn't encrypted; encrypted CONs, such as official Rock Band songs, are skipped), lets chvideo sync the video to it, and saves the video beside the CON, where YARG plays it. The CON itself isn't changed. Chorus Encore's `.sng` files can't take one; Encore charts that have a video come with it when **Download Video Backgrounds** is on. For a whole existing library, running chvideo on it directly (`chvideo auto <your songs folder>`) is quicker; the Library screen's No Video list can also do it in the background, one song at a time. Details: [docs/VIDEOS.md](docs/VIDEOS.md).
+Unpacked charts and Rock Band CONs can get a video. For a CON, the plugin copies the song's audio out of it (only when the audio isn't encrypted; encrypted CONs, such as official Rock Band songs, are skipped), lets chvideo sync the video to it, and saves the video beside the CON, where YARG plays it. The CON itself isn't changed. Chorus Encore's `.sng` files can't take one; Encore charts that have a video come with it when **Encore Videos** is on. For a whole existing library, running chvideo on it directly (`chvideo auto <your songs folder>`) is quicker; the Library screen's No Video list can also do it in the background, one song at a time. Details: [docs/VIDEOS.md](docs/VIDEOS.md).
 
 **Find Different Video** needs a chvideo that can leave a video out (`--skip-video`). The tools the plugin sets up have it. A chvideo you installed yourself needs Crono141's copy until it's in chvideo itself: `uv tool install --force git+https://github.com/Crono141/chvideo@skip-video`. Without it, Find Different Video offers to set up the Song Browser's own tools instead; Delete Video and Find Video still work. An upgraded chvideo is noticed without restarting YARG.
 
-YouTube's terms of service don't allow downloading with third-party tools. The plugin has no YouTube code of its own; it runs chvideo (and yt-dlp, which chvideo uses) only after you've said yes to setting them up, or installed chvideo yourself, and left Find Music Videos on.
+YouTube's terms of service don't allow downloading with third-party tools. The plugin has no YouTube code of its own; it runs chvideo (and yt-dlp, which chvideo uses) only after you've said yes to setting them up, or installed chvideo yourself, and left Music Videos on.
 
 ### The Library screen
 
 More Options → **Library** (or click a download's message) manages your downloads and your **whole YARG library**, one list at a time. **Blue** picks the list (each shows how many songs it has):
 
 - **In Progress:** queued, downloading, processing (installing and adding it to the library) and finding its video.
-- **Failed Downloads:** failed or cancelled, kept after YARG restarts, so you can retry them.
+- **Failed:** failed or cancelled downloads, kept after YARG restarts, so you can retry them.
 - **All Songs:** every song in YARG's library, by artist.
 - **Downloaded:** every song you downloaded with the browser, newest first, by month. Songs left in an earlier download folder are listed too.
 - **Duplicates:** songs in your library more than once (same artist and title), each set under one header, with who charted each copy.
@@ -134,11 +134,11 @@ Each row shows the song and artist, then its status, a filmstrip when the song h
 - **Remove Song:** moves the song out of your song folders, into a **Removed Songs** folder beside your download folder (or `~/YARG Removed Songs` if YARG scans that). It's gone from the music library at once. On the Removed list, **Put It Back** returns it to where it was, and **Delete for Good** deletes it (Orange: **Empty Removed Songs**). A Rock Band CON is one file holding all its songs, so removing one of its songs removes the whole pack; it asks first.
 - **Retry Download**, **Cancel Download**, **Open Song Folder**, **Open Song Page**.
 
-**Yellow** is the video button: Find Video, or for a song with a video, Find Different Video or Delete Video. **Orange** has the list's options: Find Videos for every song on the No Video list (chvideo does one at a time, about a minute each), Find Videos for All Downloads, Clear Failed and Cancelled, Unhide All, Empty Removed Songs, the download folder, and Back to the Song Browser. **Red** clears the search, then goes back.
+**Yellow** is the video button: Find Video, or for a song with a video, Find Different Video or Delete Video. **Orange** has the list's options: Find All Their Videos on the No Video list (chvideo does one at a time, about a minute each), Videos for Downloads, Clear Failed List, Unhide All, Empty Removed Songs, Change Download Folder, the video tools, and Back to Song Browser. Popups ask in one short line; the details come in a message beside them. **Red** clears the search, then goes back.
 
-A download is only announced once it can be played: when Find Music Videos is on, its video is found first, then it's added to the library. A video added or deleted later is fine too: the song is scanned again by itself, so it keeps playing without a rescan.
+A download is only announced once it can be played: when Music Videos is on, its video is found first, then it's added to the library. A video added or deleted later is fine too: the song is scanned again by itself, so it keeps playing without a rescan.
 
-**Changing the download folder** when the old one has downloads asks what to do with them: **Move Them** moves every download to the new folder (and takes the old folder out of YARG's song folders once nothing else is in it), **Keep Them** leaves them where they are (the old folder stays one of YARG's song folders, and the Library still lists them as downloads) and puts new songs in the new folder.
+**Changing the download folder** when the old one has downloads asks what to do with them: **Move Them** moves every download to the new folder (and takes the old folder out of YARG's song folders once nothing else is in it), **Keep Them There** leaves them where they are (the old folder stays one of YARG's song folders, and the Library still lists them as downloads) and puts new songs in the new folder.
 
 ### After a YARG update
 

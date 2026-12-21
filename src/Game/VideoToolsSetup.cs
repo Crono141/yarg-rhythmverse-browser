@@ -18,8 +18,12 @@ namespace YargSongBrowser.Game
 
         private static VideoTools Tools => BrowserServices.Instance.Tools;
 
+        /// <summary>The popup's header: one short line.</summary>
+        public const string Header = "Set Up Music Videos?";
+
+        /// <summary>What it means, in the toast shown with the popup.</summary>
         public static string Question =>
-            $"Set up music videos? This downloads chvideo, Python and FFmpeg once ({VideoTools.SizeText}), into the plugin's own folder.";
+            $"Music videos need chvideo, Python and FFmpeg: Set Up downloads them once ({VideoTools.SizeText}) into the plugin's own folder.";
 
         /// <summary>
         /// No chvideo was found when videos were wanted. <paramref name="fromDownload"/>: a download finished, nobody
@@ -83,7 +87,7 @@ namespace YargSongBrowser.Game
         public static void Decline()
         {
             Plugin.VideoToolsDeclined.Value = true;
-            Notify.Info("No music videos for now. More Options has Set Up Music Videos whenever you want them.");
+            Notify.Info("No music videos for now. More Options has Set Up whenever you want them.");
         }
 
         /// <summary>Update Music Video Tools: reinstall chvideo with the newest yt-dlp.</summary>

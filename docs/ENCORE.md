@@ -47,7 +47,7 @@ There are no download counts, thanks, sizes, ratings or song pages, so Encore ro
 
 The browser fetches the `.sng` straight from `files.enchor.us` (as the site's "Download" does, through its `/download` page) and stores it as it is: YARG reads `.sng` files (checked with YARG.Core's scanner: `SngEntry`). The file is named the way the site names it: `Artist - Song (Charter).sng`.
 
-**Video backgrounds:** on by default, as on the site. More Options → "Download Video Backgrounds: Off" (config `[Downloads] VideoBackgrounds`) takes the `_novideo` copy instead.
+**Video backgrounds:** on by default, as on the site. More Options → "Encore Videos: Off" (config `[Downloads] VideoBackgrounds`) takes the `_novideo` copy instead.
 
 ## YARG Charts
 

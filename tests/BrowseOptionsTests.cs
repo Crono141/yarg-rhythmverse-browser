@@ -23,6 +23,13 @@ namespace YargSongBrowser.Tests
             Assert.Equal(label, BrowseOptions.PartsLabel(config));
         }
 
+        [Theory]
+        [InlineData("fullband+keys", "Full Band + Keys")]
+        [InlineData("bass, guitar", "Guitar + Bass")]
+        [InlineData("guitar,bass,drums,keys", "4 Parts")]
+        public void PopupEntriesGetAShortPartsLabel(string config, string label) =>
+            Assert.Equal(label, BrowseOptions.PartsShort(config));
+
         [Fact]
         public void TogglingAddsAndRemovesParts()
         {

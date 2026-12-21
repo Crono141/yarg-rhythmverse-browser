@@ -95,7 +95,7 @@ namespace YargSongBrowser.Manage
         public static string Title(LibraryView view) => view switch
         {
             LibraryView.InProgress => "In Progress",
-            LibraryView.Failed => "Failed Downloads",
+            LibraryView.Failed => "Failed",
             LibraryView.AllSongs => "All Songs",
             LibraryView.Downloaded => "Downloaded",
             LibraryView.Duplicates => "Duplicates",

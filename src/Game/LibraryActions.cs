@@ -199,7 +199,7 @@ namespace YargSongBrowser.Game
                 {
                     // Asked there and then: the Song Browser's own tools have a chvideo that can.
                     UI.Library.SongBrowserMenu.AskVideoSetup(
-                        $"Your chvideo can't leave a video out, so it would pick the same one. Set up the Song Browser's own video tools ({VideoTools.SizeText}, once)?");
+                        $"Your chvideo can't leave a video out, so it would pick the same one. Set Up installs the Song Browser's own video tools ({VideoTools.SizeText}, once), which can.");
                     return;
                 }
                 var known = Choices.VideoFor(song.Key);

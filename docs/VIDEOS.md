@@ -6,7 +6,7 @@ Since 1.3.0 (Crono141, 2026-12-21), each downloaded song that comes without a vi
 
 Crono141 (2026-12-21) wanted machines to need nothing installed by hand, a small zip, and a way to update yt-dlp when YouTube breaks it, without bundling: the plugin sets up a venv itself, after asking. `VideoTools` (`src/Downloads/VideoTools.cs`, tested with stand-ins in `tests/VideoToolsTests.cs`; checked for real on Linux: uv 0.14 installed Python 3.13 and chvideo from the fork, `--skip-video` detected, update reinstalled, 442 MB with the system's FFmpeg):
 
-1. **Ask.** `VideoToolsSetup.Offer`: when the player wanted a video (Find Video, Find Different Video, Find Music Videos with none set up) the page asks in its popup (Set Up / Not Now); after a download, a toast to click, once a session, and never after Not Now (`[Videos] SetupDeclined`).
+1. **Ask.** `VideoToolsSetup.Offer`: when the player wanted a video (Find Video, Find Different Video, Music Videos with none set up) the page asks in its popup (Set Up / Not Now); after a download, a toast to click, once a session, and never after Not Now (`[Videos] SetupDeclined`).
 2. **uv**: the static (musl) Linux build or the Windows zip, from `github.com/astral-sh/uv/releases/latest/download/`, unpacked with SharpCompress into `YargPlugins/tools/video/` (the shared plugin data folder, not YARG's, which updates wipe).
 3. **chvideo**: `uv tool install --force --python 3.13 "chvideo @ https://github.com/Crono141/chvideo/archive/refs/heads/skip-video.zip"`, with uv's folders all inside the tools folder (`UV_TOOL_DIR`, `UV_TOOL_BIN_DIR`, `UV_PYTHON_INSTALL_DIR`, `UV_CACHE_DIR`), `UV_PYTHON_PREFERENCE=only-managed` so the system's Python is never used, and `UV_NO_CONFIG` so the player's uv settings don't apply. A GitHub archive, so git isn't needed. uv's cache is cleaned after.
 4. **FFmpeg**: chvideo calls `ffmpeg` and `ffprobe` by name. If the system's `ffmpeg -encoders` lists `libvpx` (VP8) and `ffprobe` runs, those are used; otherwise BtbN's static LGPL build (`ffmpeg-master-latest-{linux64,linuxarm64,win64,winarm64}-lgpl`) is unpacked to `tools/video/ffmpeg/` and put first on chvideo's `PATH` (`VideoTools.RunEnvironment`); it's checked for VP8 too.
@@ -17,7 +17,7 @@ Crono141 (2026-12-21) wanted machines to need nothing installed by hand, a small
 ## What happens
 
 1. A download finishes and is installed (`Installed`, not `AlreadyInstalled`). Since 1.5.0 that isn't the end: the game moves it on (`Plugin.ProcessDownload`, `DownloadQueue.Advance`) through **Finding Video**, then **Scanning**, then **In Library**, and only then says it's in the library.
-2. If **Find Music Videos** is on (`[Videos] FindForDownloads`, default on), chvideo is installed, and the song's folder holds an unpacked chart (a `song.ini`) or a CON without a video, chvideo runs **before the song is first added to the library** (`VideoFinder.FindAsync`, awaited).
+2. If **Music Videos** is on (`[Videos] FindForDownloads`, default on), chvideo is installed, and the song's folder holds an unpacked chart (a `song.ini`) or a CON without a video, chvideo runs **before the song is first added to the library** (`VideoFinder.FindAsync`, awaited).
 3. `VideoFinder` (`src/Downloads/VideoFinder.cs`) runs `chvideo auto "<song folder>" --yes [--allow-unofficial] [--min-height N]`, one song at a time, at below-normal priority, off Unity's main thread. Pointed at one song folder, `chvideo auto` treats it as a library of one song (checked with chvideo 1.x: "Library: 1 songs, 1 without a video").
 4. chvideo searches YouTube for the official music video, turns down lyric videos, covers, live versions and so on, checks by audio that the video is the chart's recording, syncs it, and saves `video.webm` (VP8, which YARG plays on every platform) in the song folder, setting `video_start_time = 0`.
 5. chvideo exits with 0 whether or not it found a video, so the plugin decides by whether the folder now has a video (`SongVideos.HasVideo`: `bg`, `background` or `video` with `.mp4`, `.mov`, `.webm` or `.mkv`, as YARG.Core's `SongEntry` looks for). The reason for a miss is chvideo's own plan line (`... -> FAILED: <reason>`).
@@ -27,9 +27,9 @@ Crono141 (2026-12-21) wanted machines to need nothing installed by hand, a small
 
 Crono141 found that a song that got its video after it was in the library wouldn't play until YARG rescanned. chvideo rewrites `song.ini` (it sets `video_start_time`), and YARG refuses to load a song whose `song.ini` changed after it was scanned: YARG.Core's `UnpackedIniEntry.GetChartData` checks the file's last write time (`AbridgedFileInfo.Validate`) and returns nothing when it differs. The song's hash doesn't change, so the plugin's library injection, which goes by hash, kept the old entry.
 
-So a new download gets its video first and is scanned after. For a song that's already in the library (**Find Video** on the Downloads screen, **Find Videos for All Downloads**), the folder is noted as changed (`DownloadLibrary.MarkChanged`, saved in `BepInEx/cache/YargSongBrowser/downloads-changed.txt`), rescanned, and the library's entry at that place is swapped for the fresh one even though its hash is the same. The note is kept across restarts until YARG's own `songcache.bin` is newer than the change (YARG's full rescan has the fresh entry by then). A CON's video lives beside it and YARG finds it when the song starts, so CONs don't need this.
+So a new download gets its video first and is scanned after. For a song that's already in the library (**Find Video** on the Library screen, **Videos for Downloads**), the folder is noted as changed (`DownloadLibrary.MarkChanged`, saved in `BepInEx/cache/YargSongBrowser/downloads-changed.txt`), rescanned, and the library's entry at that place is swapped for the fresh one even though its hash is the same. The note is kept across restarts until YARG's own `songcache.bin` is newer than the change (YARG's full rescan has the fresh entry by then). A CON's video lives beside it and YARG finds it when the song starts, so CONs don't need this.
 
-**Not for:** `.sng` files (Chorus Encore), which have nowhere to put a video. Chorus Encore charts that have a video come with it when **Download Video Backgrounds** is on.
+**Not for:** `.sng` files (Chorus Encore), which have nowhere to put a video. Chorus Encore charts that have a video come with it when **Encore Videos** is on.
 
 ## CONs (1.4.0)
 
@@ -46,12 +46,12 @@ Checked here with two real CONs from Rhythmverse and the nightly b4513 YARG.Core
 
 | Setting | Default | |
 |---|---|---|
-| Find Music Videos (`FindForDownloads`) | On | Reads "chvideo Not Installed" when chvideo isn't found. |
+| Music Videos (`FindForDownloads`) | On | Reads "Not Set Up" when there's no chvideo. |
 | Accept Fan Uploads (`AcceptFanUploads`) | On | chvideo's `--allow-unofficial`: old videos often exist only as fan re-uploads. Lyric videos, covers and playthroughs are still refused, and the audio must match. |
-| Minimum Video Quality (`MinimumHeight`) | 480p | chvideo's `--min-height`; Any / 480p / 720p / 1080p. Crono141 got a 384x240 video without it. |
+| Video Quality (`MinimumHeight`) | 480p | chvideo's `--min-height`; Any / 480p / 720p / 1080p. Crono141 got a 384x240 video without it. |
 | `ChvideoPath` | empty | Where chvideo is, if it isn't found on the PATH or in `~/.local/bin` (where `uv tool install` puts it; a game started from a launcher may not have that folder on its PATH). |
 
-**Find Videos for Earlier Downloads** queues every unpacked chart in the download folder that has no video.
+**Videos for Downloads** queues every unpacked chart in the download folder that has no video.
 
 **Flatpak:** inside a Flatpak sandbox the host's programs aren't visible, so the plugin runs chvideo through `flatpak-spawn --host`. That only works if the sandbox is allowed to talk to the host (`org.freedesktop.Flatpak`); otherwise the toast says chvideo couldn't be started. Not yet tried.
 
@@ -71,7 +71,7 @@ Added on Crono141's chvideo fork ([Crono141/chvideo](https://github.com/Crono141
 
 ## Whole libraries
 
-A first pass over a large library takes hours (YouTube rate limits, and VP8 encoding is heavy). Running `chvideo auto` on the library directly is quickest; see chvideo's README, including `--plan`, `--allow-unofficial`, `--min-height` and the block list. In game, the Library screen's No Video list has **Find Videos for These Songs** (Orange), which queues them all, one at a time at low priority, after asking.
+A first pass over a large library takes hours (YouTube rate limits, and VP8 encoding is heavy). Running `chvideo auto` on the library directly is quickest; see chvideo's README, including `--plan`, `--allow-unofficial`, `--min-height` and the block list. In game, the Library screen's No Video list has **Find All Their Videos** (Orange), which queues them all, one at a time at low priority, after asking.
 
 ## YouTube
 
