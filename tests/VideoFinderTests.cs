@@ -152,7 +152,7 @@ namespace YargSongBrowser.Tests
 
             var c = results.Single(r => r.Folder == sng);
             Assert.False(c.Added);
-            Assert.Equal("it isn't an unpacked chart folder", c.Reason);
+            Assert.Equal("it isn't an unpacked chart or a CON", c.Reason);
         }
     }
 }

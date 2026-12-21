@@ -11,7 +11,18 @@ Since 1.3.0 (Crono141, 2026-12-21), each downloaded song that comes without a vi
 5. chvideo exits with 0 whether or not it found a video, so the plugin decides by whether the folder now has a video (`SongVideos.HasVideo`: `bg`, `background` or `video` with `.mp4`, `.mov`, `.webm` or `.mkv`, as YARG.Core's `SongEntry` looks for). The reason for a miss is chvideo's own plan line (`... -> FAILED: <reason>`).
 6. The result is a toast ("Added a music video to ..." or "No music video for ...: <reason>"). After a video is added, the download folder is rescanned into the library. chvideo's full output is kept in `BepInEx/cache/YargSongBrowser/video-logs/<song>.log`.
 
-**Not for:** `.sng` files (Chorus Encore) and Rock Band CONs, which are single files with nowhere to put a video. Chorus Encore charts that have a video come with it when **Download Video Backgrounds** is on.
+**Not for:** `.sng` files (Chorus Encore), which have nowhere to put a video. Chorus Encore charts that have a video come with it when **Download Video Backgrounds** is on.
+
+## CONs (1.4.0)
+
+Rock Band CONs are kept packed: YARG reads them as they are, and unpacking one gives a `songs.dta` and a `.mogg`, which chvideo can't read either. Instead (`VideoFinder.RunCon`, `src/Downloads/ConAudio.cs`), for each song in a CON without a video:
+
+1. The CON's `songs/songs.dta` is read with **YARG's own CON reader** (YARG.Core's `CONFile.TryParseListings` and `CONFileStream.CreateStream`, through `src/Game/YargConFiles.cs`; hook feature `ConVideos`, so a YARG update that changes them switches CON videos off) and parsed for each song's title, artist and location (`songs/<sub>/<sub>`) by a small reader (`Dta`).
+2. The song's `.mogg` is a header in front of plain Ogg Vorbis. Only version 0x0A is unencrypted; anything else is reported as "its audio is encrypted" and left alone (`Mogg.ExtractOgg`). **Nothing is ever decrypted.** The Ogg data is copied into a work folder under `BepInEx/cache/YargSongBrowser/video-work/`.
+3. A mogg holds one channel per instrument track (14 in "Blood Brothers"), and chvideo's decoding (FFmpeg `-ac 1`) fails on that many unlabelled channels ("Error while filtering: Invalid argument"). So when the Vorbis header (`Vorbis.Channels`) says more than two, FFmpeg mixes them with `pan=mono|c0=c0+c1+...` into a 32-bit float `song.wav`, which chvideo decodes (checked with chvideo's own loader on the real file: the full 439.9 s).
+4. A two-line `song.ini` (title, artist) is written beside it, chvideo runs on the work folder, and the `video.webm` it makes is copied beside the CON as `<sub>.webm`: YARG.Core's `SongEntry.PackedRBCON.LoadExternalBackground` looks there first for that song, by the same `<sub>` (taken from the location the same way). A pack gets one video per song. The work folder is deleted.
+
+Checked here with two real CONs from Rhythmverse and the nightly b4513 YARG.Core, with real FFmpeg and a stand-in for chvideo (YouTube isn't reachable from the build sandbox): "Blood Brothers" (NoobSalad, unencrypted) got `bloodbrothers.webm` beside its untouched CON; "Sweet Child o' Mine" (encrypted) was skipped with that reason. Not yet tried in game.
 
 ## Settings (More Options, or `[Videos]` in the plugin's config)
 

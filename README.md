@@ -2,7 +2,7 @@
 
 A BepInEx 5 plugin for [YARG](https://github.com/YARC-Official/YARG) that adds a **Song Browser** to YARG's main menu: browse, search, preview and download songs from song sites without leaving the game, then play them straight away. It works with a guitar, drums, a gamepad, a mouse or a keyboard. Two stores: [Rhythmverse](https://rhythmverse.co) and [Chorus Encore](https://www.enchor.us).
 
-**Status: 1.3.0 (2026-12-21). Needs nightly YARG** (tested on b4513).
+**Status: 1.4.0 (2026-12-21). Needs nightly YARG** (tested on b4513).
 
 ## What it does
 
@@ -94,7 +94,7 @@ Check FFmpeg can make the videos YARG plays: `ffmpeg -hide_banner -encoders | gr
 
 In More Options (Orange): **Find Music Videos** (on by default; it says "chvideo Not Installed" until it finds chvideo), **Accept Fan Uploads** (old videos are often only on YouTube as fan re-uploads; lyric videos, covers and live versions are still turned down), **Minimum Video Quality** (480p by default; Any, 720p or 1080p), and **Find Videos for Earlier Downloads**.
 
-Only unpacked charts can get a video. Chorus Encore's `.sng` files and Rock Band CONs are single files with no song folder to put one in; Encore charts that have a video come with it when **Download Video Backgrounds** is on. For a whole existing library, run chvideo on it directly (`chvideo auto <your songs folder>`); doing that in game would take hours. Details: [docs/VIDEOS.md](docs/VIDEOS.md).
+Unpacked charts and Rock Band CONs can get a video. For a CON, the plugin copies the song's audio out of it (only when the audio isn't encrypted; encrypted CONs, such as official Rock Band songs, are skipped), lets chvideo sync the video to it, and saves the video beside the CON, where YARG plays it. The CON itself isn't changed. Chorus Encore's `.sng` files can't take one; Encore charts that have a video come with it when **Download Video Backgrounds** is on. For a whole existing library, run chvideo on it directly (`chvideo auto <your songs folder>`); doing that in game would take hours. Details: [docs/VIDEOS.md](docs/VIDEOS.md).
 
 YouTube's terms of service don't allow downloading with third-party tools. The plugin doesn't download anything from YouTube itself; it starts chvideo when you've installed it and left Find Music Videos on.
 

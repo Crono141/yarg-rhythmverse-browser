@@ -219,7 +219,7 @@ namespace YargSongBrowser
             try
             {
                 if (!FindVideos.Value || string.IsNullOrEmpty(folder)) return;
-                if (Downloads.SongVideos.FoldersMissingVideo(folder).Count == 0) return;
+                if (!Downloads.SongVideos.MayNeedVideo(folder)) return;
                 var finder = BrowserServices.Instance.Videos;
                 if (finder == null)
                 {

@@ -107,9 +107,16 @@ namespace YargSongBrowser.Game
                 string exe = Chvideo.Find(setting, Environment.GetEnvironmentVariable("PATH"), home, windows, File.Exists);
                 if (exe == null && flatpak && string.IsNullOrWhiteSpace(setting)) exe = Chvideo.Name;
 
+                // CON songs' audio is unpacked under BepInEx's cache, inside YARG's folder, which the host also sees
+                // when chvideo runs outside a Flatpak sandbox.
+                string cache = Path.Combine(BepInEx.Paths.CachePath, "YargSongBrowser");
+                bool cons = Plugin.Hooks == null || Plugin.Hooks.IsFeatureAvailable(HookTargets.ConVideos);
+                // FFmpeg mixes a CON song's audio down for chvideo, which needs FFmpeg on the PATH itself.
+                string ffmpeg = Chvideo.Find("", Environment.GetEnvironmentVariable("PATH"), home, windows, File.Exists, "ffmpeg") ?? "ffmpeg";
                 _videoFinder = exe == null
                     ? null
-                    : new VideoFinder(exe, Path.Combine(BepInEx.Paths.CachePath, "YargSongBrowser", "video-logs"), flatpak);
+                    : new VideoFinder(exe, Path.Combine(cache, "video-logs"), flatpak,
+                        cons ? new YargConFiles() : null, Path.Combine(cache, "video-work"), ffmpeg);
                 Plugin.Log.LogInfo(exe == null
                     ? "chvideo not found: downloads won't get music videos (docs/VIDEOS.md)."
                     : $"chvideo: {exe}{(flatpak ? " (run on the host through flatpak-spawn)" : "")}");

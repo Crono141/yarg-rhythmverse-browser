@@ -56,6 +56,15 @@ namespace YargSongBrowser.Downloads
             Directory.Exists(songFolder) && Directory.EnumerateFiles(songFolder).Any(IsVideoFile);
 
         /// <summary>
+        /// A quick check, without opening any CON: an unpacked chart without a video, or a CON folder without a single
+        /// video file (a pack may already have some of its songs' videos; the finder checks each song).
+        /// </summary>
+        public static bool MayNeedVideo(string folder) =>
+            FoldersMissingVideo(folder).Count > 0 ||
+            (ConVideos.ConsIn(folder).Count > 0 &&
+             !Directory.EnumerateFiles(folder).Any(f => Extensions.Any(e => string.Equals(e, Path.GetExtension(f), StringComparison.OrdinalIgnoreCase))));
+
+        /// <summary>
         /// The unpacked chart folders (a <c>song.ini</c>) under <paramref name="root"/>, itself included, that have no
         /// video. chvideo can only add a video to those: a .sng or a CON is a single file with nowhere to put one.
         /// </summary>
@@ -87,7 +96,8 @@ namespace YargSongBrowser.Downloads
         /// The chvideo program: the setting if it names one; else on PATH; else where <c>uv tool install</c> puts it
         /// (<c>~/.local/bin</c>), which a game started from a launcher may not have on its PATH. Null if not found.
         /// </summary>
-        public static string Find(string setting, string pathVariable, string home, bool windows, Func<string, bool> exists)
+        public static string Find(string setting, string pathVariable, string home, bool windows, Func<string, bool> exists,
+            string program = Name)
         {
             if (!string.IsNullOrWhiteSpace(setting))
             {
@@ -96,7 +106,7 @@ namespace YargSongBrowser.Downloads
                 return exists(given) ? given : null;
             }
 
-            string file = windows ? Name + ".exe" : Name;
+            string file = windows ? program + ".exe" : program;
             var folders = (pathVariable ?? "").Split(windows ? ';' : ':').Where(p => p.Length > 0).ToList();
             if (!string.IsNullOrEmpty(home)) folders.Add(Path.Combine(home, ".local", "bin"));
             foreach (string folder in folders)
@@ -179,21 +189,39 @@ namespace YargSongBrowser.Downloads
     /// Finds music videos for downloaded songs with chvideo, one song at a time and off Unity's main thread, at a low
     /// process priority so a song being played isn't starved of CPU. Results wait in <see cref="TakeFinished"/> for the
     /// main thread.
+    ///
+    /// An unpacked chart folder is handed to chvideo as it is. A packed Rock Band CON can't be: chvideo reads a song.ini
+    /// folder with Ogg stems. So for each song in the CON without a video, its audio is copied out of its mogg (only
+    /// unencrypted ones) into a work folder with a small song.ini, chvideo runs there, and the video it makes is moved
+    /// beside the CON as <c>&lt;subName&gt;.webm</c>, where YARG looks for it. The CON itself is never changed.
     /// </summary>
     public sealed class VideoFinder
     {
         private readonly string _executable;
         private readonly string _logFolder;
         private readonly bool _inFlatpak;
+        private readonly IConFiles _conFiles;
+        private readonly string _workRoot;
+        private readonly string _ffmpeg;
         private readonly SemaphoreSlim _one = new SemaphoreSlim(1, 1);
         private readonly ConcurrentQueue<VideoResult> _finished = new ConcurrentQueue<VideoResult>();
         private readonly ConcurrentDictionary<string, bool> _queued = new ConcurrentDictionary<string, bool>(StringComparer.Ordinal);
 
-        public VideoFinder(string executable, string logFolder, bool inFlatpak)
+        /// <param name="conFiles">Reads files inside CONs; null leaves CONs without videos.</param>
+        /// <param name="ffmpeg">FFmpeg, which chvideo needs too, to mix a CON song's multitrack audio down to mono.</param>
+        /// <param name="workRoot">
+        /// Where a CON song's audio is unpacked for chvideo. It must be a folder chvideo can see too: inside a Flatpak
+        /// sandbox the host doesn't see the sandbox's /tmp.
+        /// </param>
+        public VideoFinder(string executable, string logFolder, bool inFlatpak, IConFiles conFiles = null, string workRoot = null,
+            string ffmpeg = "ffmpeg")
         {
+            _ffmpeg = ffmpeg;
             _executable = executable;
             _logFolder = logFolder;
             _inFlatpak = inFlatpak;
+            _conFiles = conFiles;
+            _workRoot = workRoot ?? Path.Combine(Path.GetTempPath(), "YargSongBrowser-videos");
         }
 
         public string Executable => _executable;
@@ -213,41 +241,138 @@ namespace YargSongBrowser.Downloads
 
         private async Task RunAsync(string folder, string name, VideoSettings settings)
         {
-            var result = new VideoResult { Folder = folder, Name = name };
+            var results = new List<VideoResult>();
             await _one.WaitAsync().ConfigureAwait(false);
             try
             {
-                if (SongVideos.FoldersMissingVideo(folder).Count == 0)
+                if (SongVideos.FoldersMissingVideo(folder).Count > 0)
                 {
-                    result.Reason = SongVideos.HasVideo(folder) ? "it already has one" : "it isn't an unpacked chart folder";
+                    var result = new VideoResult { Folder = folder, Name = name };
+                    results.Add(result);
+                    string output = Run(folder, settings);
+                    result.LogFile = WriteLog(name, output);
+                    result.Added = SongVideos.FoldersMissingVideo(folder).Count == 0;
+                    if (!result.Added) result.Reason = Chvideo.FailureReason(output);
                     return;
                 }
 
-                string output = Run(folder, settings);
-                result.LogFile = WriteLog(name, output);
-                result.Added = SongVideos.FoldersMissingVideo(folder).Count == 0;
-                if (!result.Added) result.Reason = Chvideo.FailureReason(output);
+                var cons = _conFiles != null ? ConVideos.ConsIn(folder) : new List<string>();
+                foreach (string con in cons) RunCon(folder, con, settings, results);
+                if (results.Count == 0)
+                {
+                    results.Add(new VideoResult
+                    {
+                        Folder = folder,
+                        Name = name,
+                        Reason = SongVideos.HasVideo(folder) || cons.Count > 0 ? "it already has one" : "it isn't an unpacked chart or a CON",
+                    });
+                }
             }
             catch (Exception e)
             {
-                result.Reason = "chvideo couldn't be started: " + e.Message;
+                results.Add(new VideoResult { Folder = folder, Name = name, Reason = "chvideo couldn't be started: " + e.Message });
             }
             finally
             {
                 _one.Release();
                 _queued.TryRemove(folder, out _);
-                _finished.Enqueue(result);
+                foreach (var result in results) _finished.Enqueue(result);
             }
         }
 
-        private string Run(string folder, VideoSettings settings)
+        /// <summary>Every song in one CON that has no video yet: one result each.</summary>
+        private void RunCon(string folder, string con, VideoSettings settings, List<VideoResult> results)
         {
-            var args = Chvideo.Arguments(folder, settings).Select(Chvideo.Quote);
-            // Inside a Flatpak sandbox the host's chvideo, ffmpeg and yt-dlp aren't visible; ask the host to run it.
-            string fileName = _inFlatpak ? "flatpak-spawn" : _executable;
-            string arguments = string.Join(" ", _inFlatpak ? new[] { "--host", Chvideo.Quote(_executable) }.Concat(args) : args);
+            List<DtaSong> songs;
+            try
+            {
+                using (var dta = _conFiles.Open(con, "songs/songs.dta"))
+                {
+                    if (dta == null) throw new InvalidDataException("songs/songs.dta isn't in it");
+                    var bytes = new MemoryStream();
+                    dta.CopyTo(bytes);
+                    songs = Dta.ReadSongs(bytes.ToArray());
+                }
+            }
+            catch (Exception e)
+            {
+                results.Add(new VideoResult { Folder = folder, Name = Path.GetFileName(con), Reason = "its song list couldn't be read: " + e.Message });
+                return;
+            }
 
-            var start = new ProcessStartInfo(fileName, arguments)
+            foreach (var song in songs.Where(s => !ConVideos.HasVideo(con, s)))
+            {
+                var result = new VideoResult { Folder = folder, Name = song.Display };
+                results.Add(result);
+                string work = Path.Combine(_workRoot, Guid.NewGuid().ToString("N"));
+                try
+                {
+                    Directory.CreateDirectory(work);
+                    try
+                    {
+                        using (var mogg = _conFiles.Open(con, song.Location + ".mogg"))
+                        using (var audioFile = File.Create(Path.Combine(work, "song.ogg")))
+                        {
+                            result.Reason = mogg == null ? "its audio isn't in the CON" : Mogg.ExtractOgg(mogg, audioFile);
+                        }
+                    }
+                    catch (Exception e)
+                    {
+                        result.Reason = "its audio couldn't be read: " + e.Message;
+                    }
+                    if (result.Reason != null) continue;
+
+                    // chvideo decodes each audio file to mono with FFmpeg's -ac 1, which can't mix a mogg's 14 or so
+                    // unlabelled channels; mix them here instead (checked on a real CON, "Blood Brothers", 14 channels).
+                    string ogg = Path.Combine(work, "song.ogg");
+                    int channels = Vorbis.Channels(ogg);
+                    if (channels > 2)
+                    {
+                        string mix = RunProgram(_ffmpeg, Vorbis.MixDownArguments(ogg, Path.Combine(work, "song.wav"), channels));
+                        if (!File.Exists(Path.Combine(work, "song.wav")))
+                        {
+                            result.Reason = "its audio couldn't be mixed for syncing: " + Chvideo.FailureReason(mix);
+                            continue;
+                        }
+                        File.Delete(ogg);
+                    }
+
+                    File.WriteAllText(Path.Combine(work, "song.ini"),
+                        "[song]\nname = " + song.Name + "\nartist = " + song.Artist + "\n");
+                    string output = Run(work, settings);
+                    result.LogFile = WriteLog(song.Display, output);
+
+                    string video = Directory.EnumerateFiles(work).FirstOrDefault(SongVideos.IsVideoFile);
+                    if (video == null)
+                    {
+                        result.Reason = Chvideo.FailureReason(output);
+                        continue;
+                    }
+                    string target = Path.ChangeExtension(ConVideos.VideoPath(con, song), Path.GetExtension(video));
+                    File.Copy(video, target, overwrite: false);
+                    result.Added = true;
+                }
+                catch (Exception e)
+                {
+                    result.Reason = "chvideo couldn't be started: " + e.Message;
+                }
+                finally
+                {
+                    try { Directory.Delete(work, recursive: true); } catch (Exception) { /* left for the next cleanup */ }
+                }
+            }
+        }
+
+        private string Run(string folder, VideoSettings settings) => RunProgram(_executable, Chvideo.Arguments(folder, settings));
+
+        private string RunProgram(string program, IEnumerable<string> arguments)
+        {
+            var args = arguments.Select(Chvideo.Quote);
+            // Inside a Flatpak sandbox the host's chvideo, ffmpeg and yt-dlp aren't visible; ask the host to run it.
+            string fileName = _inFlatpak ? "flatpak-spawn" : program;
+            string commandLine = string.Join(" ", _inFlatpak ? new[] { "--host", Chvideo.Quote(program) }.Concat(args) : args);
+
+            var start = new ProcessStartInfo(fileName, commandLine)
             {
                 UseShellExecute = false,
                 RedirectStandardOutput = true,

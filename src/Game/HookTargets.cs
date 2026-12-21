@@ -51,6 +51,9 @@ namespace YargSongBrowser.Game
         /// <summary>YARG's toasts, for download notifications.</summary>
         public const string Toasts = "Toasts";
 
+        /// <summary>Reading files inside packed CONs, to give their songs music videos. Without it CONs get none.</summary>
+        public const string ConVideos = "ConVideos";
+
         private const string MenuManager = "YARG.Menu.MenuManager";
         private const string Navigation = "YARG.Menu.Navigation.";
         private const string LIB = "YARG.Menu.MusicLibrary.";
@@ -190,6 +193,10 @@ namespace YargSongBrowser.Game
             new HookTarget(Toasts, "YARG.Menu.Persistent.ToastManager", "ToastSuccess", MemberKind.Method),
             new HookTarget(Toasts, "YARG.Menu.Persistent.ToastManager", "ToastWarning", MemberKind.Method),
             new HookTarget(Toasts, "YARG.Menu.Persistent.ToastManager", "ToastError", MemberKind.Method),
+            // YARG's own CON reader: the file list and a stream for one file (docs/VIDEOS.md, "CONs").
+            new HookTarget(ConVideos, "YARG.Core.IO.CONFile", "TryParseListings", MemberKind.Method),
+            new HookTarget(ConVideos, "YARG.Core.IO.CONFile", "FindListing", MemberKind.Method),
+            new HookTarget(ConVideos, "YARG.Core.IO.CONFileStream", "CreateStream", MemberKind.Method),
         };
     }
 }

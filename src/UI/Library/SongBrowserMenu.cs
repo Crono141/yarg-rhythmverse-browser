@@ -842,7 +842,7 @@ namespace YargSongBrowser.UI.Library
                 System.IO.Directory.Exists(root)
                     ? System.IO.Directory.EnumerateDirectories(root)
                         .Where(f => !System.IO.Path.GetFileName(f).StartsWith("."))
-                        .Where(f => YargSongBrowser.Downloads.SongVideos.FoldersMissingVideo(f).Count > 0)
+                        .Where(YargSongBrowser.Downloads.SongVideos.MayNeedVideo)
                         .ToList()
                     : new System.Collections.Generic.List<string>());
             if (folders.Count == 0)
