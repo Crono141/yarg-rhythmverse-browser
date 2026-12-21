@@ -234,18 +234,14 @@ namespace YargSongBrowser.UI.Library
             {
                 Plugin.Log.LogWarning($"Couldn't size the list above the help bar: {e.Message}");
             }
-            if (_openLibrary is LibraryView view)
-            {
-                _openLibrary = null;
-                _downloads = true;
-                _view = view;
-            }
+            TakeOpenRequest();
+            bool searchNow = TakeOpenSearch();
             ApplyModeLook();
             Results.HideCons = Plugin.HideCons.Value;
             Results.Exclude = HiddenBecauseInLibrary;
             _ = RefreshLibrary();
             _ = Services.OpenFolderAsync(DownloadFolder.Current);
-            if (!Results.Started) Search();
+            if (searchNow || (!Results.Started && !_downloads)) Search();
             _drawnVersion = -1;
             SetNavigationScheme();
             Refresh(force: true);

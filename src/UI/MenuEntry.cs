@@ -63,6 +63,9 @@ namespace YargSongBrowser.UI
         private static void AddPageAndEntry(object instance)
         {
             if (!Library.SongBrowserMenu.Create(MenuManager.Instance)) return;
+            // Since 1.7.0 the way in is Quickplay (More Options, and the Search Stores row). The main menu only gets an
+            // entry, half height, when that couldn't be hooked (a YARG update), so the browser is never out of reach.
+            if (QuickplayHooks.MoreOptionsActive) return;
             Inject((MainMenu) instance);
         }
 
@@ -130,6 +133,23 @@ namespace YargSongBrowser.UI
                     for (int i = 0; i < defaults.Length; i++) defaults[i] = belowDefaults[0];
             }
 
+            // Small: with YargNetplay's Online entry the main menu was too tall for the screen (Crono141, 2026-12-21).
+            foreach (var text in clone.GetComponentsInChildren<TMP_Text>(true))
+            {
+                text.enableAutoSizing = false;
+                text.fontSize *= 0.5f;
+            }
+            var layout = clone.GetComponent<LayoutElement>();
+            if (layout != null)
+            {
+                if (layout.preferredHeight > 0) layout.preferredHeight *= 0.5f;
+                if (layout.minHeight > 0) layout.minHeight *= 0.5f;
+            }
+            else if (clone.transform is RectTransform rect)
+            {
+                rect.sizeDelta = new Vector2(rect.sizeDelta.x, rect.sizeDelta.y * 0.5f);
+            }
+
             var badges = clone.transform.Find("Badge Container");
             if (badges != null) badges.gameObject.SetActive(false);
 
@@ -147,7 +167,7 @@ namespace YargSongBrowser.UI
                 int at = list.IndexOf(after);
                 list.Insert(at < 0 ? list.Count : at + 1, nav);
             }
-            Plugin.Log.LogInfo("Song Browser entry added to the main menu.");
+            Plugin.Log.LogInfo("Song Browser entry added to the main menu (Quickplay's More Options couldn't be hooked).");
         }
 
         private static bool IsQuickplay(NavigatableButton button)

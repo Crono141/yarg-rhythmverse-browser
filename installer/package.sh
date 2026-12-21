@@ -25,7 +25,7 @@ plugin="$dir/plugins/YargSongBrowser"
 mkdir -p "$plugin"
 for dll in "${dlls[@]}"; do cp "$build/$dll" "$plugin/"; done
 echo "YARG Song Browser" > "$plugin/name.txt"
-echo "choose Song Browser in the main menu." > "$plugin/usage.txt"
+echo "open Quickplay, then More Options → Download Songs." > "$plugin/usage.txt"
 cp installer/install.sh installer/install.ps1 "installer/Install YARG Song Browser.bat" "$dir/"
 cp LICENSE "$dir/LICENSE.txt"
 cp THIRD_PARTY_NOTICES.md "$dir/THIRD_PARTY_NOTICES.txt"
@@ -42,7 +42,7 @@ WINDOWS
   2. Double-click "Install YARG Song Browser.bat".
      It finds your YARG installs, asks which one if there are several, installs BepInEx 5.4.23.6
      there if it's missing, and copies the plugin. It offers an auto-reinstall (say yes, see below).
-  3. Start YARG from the YARC Launcher as usual and choose Song Browser in the main menu.
+  3. Start YARG from the YARC Launcher as usual, open Quickplay, then More Options → Download Songs.
 
 LINUX (native YARG; also YARG.exe under Wine/Proton)
   1. Close YARG.

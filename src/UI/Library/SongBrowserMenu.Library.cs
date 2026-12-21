@@ -32,6 +32,11 @@ namespace YargSongBrowser.UI.Library
     internal sealed partial class SongBrowserMenu
     {
         private static LibraryView? _openLibrary;
+        private static bool _openLibraryOnly, _openBrowser;
+        private static string _openSearch;
+
+        /// <summary>Opened as Quickplay's Manage Library: Back goes back to Quickplay rather than to the browser.</summary>
+        private bool _libraryOnly;
         private LibraryView _view = LibraryView.Downloaded;
         private string _libraryQuery = "";
         private string _rowsShape;
@@ -59,6 +64,78 @@ namespace YargSongBrowser.UI.Library
         /// else Downloaded. Switches the page if it's showing, otherwise opens it there. Only from the menus.
         /// </summary>
         public static void OpenDownloads() => OpenLibrary(DefaultView());
+
+        /// <summary>Quickplay's More Options → Manage Library.</summary>
+        public static void OpenLibraryFromQuickplay()
+        {
+            _openLibraryOnly = true;
+            OpenLibrary(DefaultView());
+        }
+
+        /// <summary>
+        /// Quickplay's More Options → Download Songs (<paramref name="search"/> null), or the Search Stores row: the
+        /// browser, searching both stores for <paramref name="search"/>.
+        /// </summary>
+        public static void OpenBrowser(string search)
+        {
+            try
+            {
+                var page = FindAnyObjectByType<SongBrowserMenu>(FindObjectsInactive.Exclude);
+                if (page != null && page.isActiveAndEnabled)
+                {
+                    page.SetLibraryMode(false, page._view);
+                    if (search != null) page.SearchFor(search);
+                    return;
+                }
+                if (MenuManager.Instance == null) return;
+                _openBrowser = true;
+                _openSearch = search;
+                MenuManager.Instance.PushMenu(MenuId);
+            }
+            catch (Exception e)
+            {
+                _openBrowser = false;
+                _openSearch = null;
+                Plugin.Log.LogWarning($"Couldn't open the Song Browser: {e.Message}");
+            }
+        }
+
+        /// <summary>Puts <paramref name="text"/> in the search box and searches the stores.</summary>
+        private void SearchFor(string text)
+        {
+            if (_searchField == null) return;
+            _searchField.SetTextWithoutNotify(text);
+            Search();
+        }
+
+        /// <summary>Called first thing when the page opens: which mode, and what to search, the way in asked for.</summary>
+        private void TakeOpenRequest()
+        {
+            _libraryOnly = false;
+            if (_openLibrary is LibraryView view)
+            {
+                _openLibrary = null;
+                _downloads = true;
+                _view = view;
+                _libraryOnly = _openLibraryOnly;
+            }
+            else if (_openBrowser)
+            {
+                _downloads = false;
+                // ApplyModeLook puts the browser's last search in the box, and Search reads it from there.
+                if (_openSearch != null) _lastSearchText = _openSearch;
+            }
+            _openLibraryOnly = false;
+        }
+
+        /// <summary>A search was asked for by the way in (the Search Stores row): run it even if results are showing.</summary>
+        private bool TakeOpenSearch()
+        {
+            bool search = _openBrowser && _openSearch != null;
+            _openBrowser = false;
+            _openSearch = null;
+            return search;
+        }
 
         public static void OpenLibrary(LibraryView view)
         {
@@ -127,6 +204,11 @@ namespace YargSongBrowser.UI.Library
                 _libraryQuery = "";
                 if (_searchField != null) _searchField.SetTextWithoutNotify("");
                 Refresh(force: true);
+                return;
+            }
+            if (_libraryOnly)
+            {
+                MenuManager.Instance.PopMenu(); // back to Quickplay, where Manage Library was chosen
                 return;
             }
             SetLibraryMode(false, _view);

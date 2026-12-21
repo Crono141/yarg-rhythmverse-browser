@@ -17,7 +17,7 @@ namespace YargSongBrowser
     /// <summary>
     /// Entry point. Logs YARG's version, checks every YARG internal the plugin depends on (<see cref="HookTargets"/>),
     /// logs the library's song count once YARG's startup scan has finished (and again whenever a rescan changes it),
-    /// and adds the Song Browser page to the main menu (<see cref="MenuEntry"/>).
+    /// and adds the Song Browser page, opened from Quickplay (<see cref="QuickplayHooks"/>; a main-menu entry only as a fallback, <see cref="MenuEntry"/>).
     ///
     /// A failure reading or patching YARG switches that feature off and is logged, never thrown into the game.
     /// </summary>
@@ -137,6 +137,7 @@ namespace YargSongBrowser
             try
             {
                 _harmony = new Harmony(MyPluginInfo.PLUGIN_GUID);
+                QuickplayHooks.Install(_harmony);
                 MenuEntry.Install(_harmony);
                 DownloadLibrary.Install(_harmony);
             }

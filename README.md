@@ -1,13 +1,14 @@
 # YARG Song Browser
 
-A BepInEx 5 plugin for [YARG](https://github.com/YARC-Official/YARG) that adds a **Song Browser** to YARG's main menu: browse, search, preview and download songs from song sites without leaving the game, then play them straight away. It works with a guitar, drums, a gamepad, a mouse or a keyboard. Two stores: [Rhythmverse](https://rhythmverse.co) and [Chorus Encore](https://www.enchor.us).
+A BepInEx 5 plugin for [YARG](https://github.com/YARC-Official/YARG) that adds a **Song Browser** to YARG's Quickplay music library: browse, search, preview and download songs from song sites without leaving the game, then play them straight away. It works with a guitar, drums, a gamepad, a mouse or a keyboard. Two stores: [Rhythmverse](https://rhythmverse.co) and [Chorus Encore](https://www.enchor.us).
 
-**Status: 1.6.0 (2026-12-21). Needs nightly YARG** (tested on b4513).
+**Status: 1.7.0 (2026-12-21), not yet released: being playtested. Needs nightly YARG** (tested on b4513).
 
 ## What it does
 
+- **Inside Quickplay** (1.7.0). At the bottom of the music library's More Options (Orange): **Download Songs** opens the browser, **Manage Library** the Library screen. While you search the library, the first row is **Search Stores for "…"**, which searches the stores for the same words. Back, and YARG after a song, return to Quickplay. There's no main-menu entry any more (with YargNetplay's Online entry the main menu didn't fit the screen); a small one appears only if a YARG update breaks the Quickplay hooks.
 - **Two stores.** Browsing lists one store, picked under More Options (Store: Rhythmverse or Chorus Encore). A search asks both and lists their songs together in one sorted list; each row ends with the store's icon (Rhythmverse's infinity, Encore's "CE"). Scrolling near the end loads the next page from each store. (YARG Charts, the third site in the plan, lists Rhythmverse's own songs, so searching Rhythmverse covers it: docs/ENCORE.md.)
-- **A page that looks and works like YARG's music library.** The main menu's **Song Browser** entry opens a copy of the music library page: the search bar, the "SORTED BY …" header, the song list with section headers, and the sidebar with album art, source, charter, album, genre, year, length, content rating and the instrument difficulty rings, all filled in before you download.
+- **A page that looks and works like YARG's music library.** Quickplay → More Options → **Download Songs** opens a copy of the music library page: the search bar, the "SORTED BY …" header, the song list with section headers, and the sidebar with album art, source, charter, album, genre, year, length, content rating and the instrument difficulty rings, all filled in before you download.
 - **Sort** (Blue) by Song, Artist, Charter, Duration, Year, Date Added or Most Downloaded (and Most Thanked while searching), either way round. Browsing Chorus Encore lists its newest charts only (it has no other order); search to sort its songs. Clicking the sort header or the parts label with a mouse opens the same menus; the arrows reverse the order.
 - **Filter by parts** (hold Blue): Full Band (guitar, bass, drums, vocals) by default; tick any mix of parts. Yellow toggles keys.
 - **Search** by artist or title, with YARG's search bar (and the [on-screen keyboard plugin](https://github.com/Crono141/yarg-onscreen-keyboard) on a controller).
@@ -41,7 +42,7 @@ Get the release zip (`YargSongBrowser-<version>.zip`) and unzip it. **Close YARG
 1. Double-click **Install YARG Song Browser.bat**.
 2. It finds your YARG installs from the YARC Launcher (it asks which one if there are several), installs BepInEx 5.4.23.6 there if it's missing, and copies the plugin.
 3. It asks whether to **put everything back automatically after YARG updates**. Say yes (see below).
-4. Start YARG from the YARC Launcher as usual and choose **Song Browser** in the main menu.
+4. Start YARG from the YARC Launcher as usual, open **Quickplay**, and choose More Options → **Download Songs**.
 
 ### Linux (CachyOS, Bazzite and others)
 
@@ -53,7 +54,7 @@ Get the release zip (`YargSongBrowser-<version>.zip`) and unzip it. **Close YARG
 
    It needs `unzip`, and `curl` or `wget` (all usually installed already). It finds your YARG installs from the YARC Launcher, installs BepInEx 5.4.23.6 if it's missing, copies the plugin, and asks about the automatic reinstall (say yes). To install into a YARG folder that isn't from the launcher: `bash install.sh "/path/to/YARG folder"`.
 2. **Start YARG from the new "YARG (with plugins) Nightly b####" app shortcut** in your applications menu, not the launcher's Play button (see below why).
-3. Choose **Song Browser** in the main menu.
+3. Open **Quickplay** and choose More Options → **Download Songs**.
 
 **Bazzite or SteamOS Game Mode:** in Desktop Mode, add the "YARG (with plugins)" shortcut to Steam as a non-Steam game (Steam → Games → Add a Non-Steam Game), then start it from Game Mode.
 
@@ -114,7 +115,7 @@ YouTube's terms of service don't allow downloading with third-party tools. The p
 
 ### The Library screen
 
-More Options → **Library** (or click a download's message) manages your downloads and your **whole YARG library**, one list at a time. **Blue** picks the list (each shows how many songs it has):
+Quickplay → More Options → **Manage Library** (or click a download's message, or the browser's More Options → **Library**) manages your downloads and your **whole YARG library**, one list at a time. **Blue** picks the list (each shows how many songs it has):
 
 - **In Progress:** queued, downloading, processing (installing and adding it to the library) and finding its video.
 - **Failed:** failed or cancelled downloads, kept after YARG restarts, so you can retry them.

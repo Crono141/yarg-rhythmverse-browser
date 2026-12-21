@@ -63,6 +63,12 @@ namespace YargSongBrowser.Game
         /// </summary>
         public const string LibraryScreen = "LibraryScreen";
 
+        /// <summary>
+        /// The ways in from Quickplay (1.7.0): More Options' Download Songs and Manage Library, and the Search Stores
+        /// row at the top of a search (src/UI/QuickplayHooks.cs). Without them the main menu gets a small entry.
+        /// </summary>
+        public const string Quickplay = "Quickplay";
+
         /// <summary>Play on the Library screen: the song set the way the music library does, then difficulty select.</summary>
         public const string PlaySong = "PlaySong";
 
@@ -228,6 +234,19 @@ namespace YargSongBrowser.Game
             new HookTarget(LibraryScreen, "YARG.Settings.SettingsManager+SettingContainer", "SongFolders", MemberKind.Field),
             new HookTarget(LibraryScreen, "YARG.Settings.SettingsManager", "SaveSettings", MemberKind.Method),
             new HookTarget(LibraryScreen, "YARG.Helpers.PathHelper", "SetlistPath", MemberKind.Property),
+
+            // ---- Quickplay: entries at the bottom of More Options, a row at the top of search results
+            new HookTarget(Quickplay, LIB + "MusicLibraryPopupMenu", "CreateMainMenu", MemberKind.Method),
+            new HookTarget(Quickplay, LIB + "MusicLibraryPopupMenu", "_musicLibrary", MemberKind.Field),
+            new HookTarget(Quickplay, "YARG.Menu.Common.PopupMenu", "CreateItemUnlocalized", MemberKind.Method),
+            new HookTarget(Quickplay, "YARG.Menu.Common.PopupMenu", "Close", MemberKind.Method),
+            new HookTarget(Quickplay, LIB + "MusicLibraryMenu", "MenuState", MemberKind.Field),
+            new HookTarget(Quickplay, LIB + "MenuState", "Library", MemberKind.Field),
+            new HookTarget(Quickplay, LIB + "MusicLibraryMenu", "CreateViewList", MemberKind.Method),
+            new HookTarget(Quickplay, LIB + "MusicLibraryMenu", "CalculateCategoryHeaderIndices", MemberKind.Method),
+            new HookTarget(Quickplay, LIB + "MusicLibraryMenu", "_searchField", MemberKind.Field),
+            new HookTarget(Quickplay, LIB + "SongSearchingField", "IsSearching", MemberKind.Property),
+            new HookTarget(Quickplay, LIB + "SongSearchingField", "FullSearchQuery", MemberKind.Property),
 
             // ---- PlaySong: as the music library's SongViewType.PrimaryButtonClick (YargProbe.Play)
             new HookTarget(PlaySong, "YARG.GlobalVariables", "State", MemberKind.Field),
