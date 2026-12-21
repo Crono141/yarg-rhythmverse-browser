@@ -302,6 +302,40 @@ namespace YargSongBrowser.Tests
         }
 
         [Fact]
+        public async Task Download_Again_downloads_an_installed_song_and_installs_it_over_its_copy()
+        {
+            var (queue, downloader, _) = NewQueue();
+            var first = queue.Enqueue(Song());
+            await WaitFor(first);
+            queue.Advance(first, DownloadState.InLibrary);
+
+            var again = queue.Enqueue(Song(), again: true);
+            Assert.True(again.Again);
+            await WaitFor(again);
+            Assert.Equal(DownloadState.Installed, again.State);
+            Assert.Equal(first.Folder, again.Folder); // the same folder, replaced
+            Assert.Equal(2, downloader.Calls);
+        }
+
+        [Fact]
+        public void A_record_keeps_the_download_links_so_the_song_can_be_downloaded_again()
+        {
+            var song = Song();
+            song.DownloadUrl = "https://example.com/file.zip";
+            song.NoVideoUrl = "https://example.com/file-novideo.zip";
+            var back = InstallRecord.For(song, PayloadKind.Zip, DateTime.UtcNow).ToSongFile();
+            Assert.Equal("https://example.com/file.zip", back.DownloadUrl);
+            Assert.Equal("https://example.com/file-novideo.zip", back.NoVideoUrl);
+            Assert.True(InstallRecord.CanDownload(back));
+
+            // An older record without links: a Rhythmverse file's download page comes from its id; others can't.
+            var old = new InstallRecord { Source = "rhythmverse", FileId = "abc123" }.ToSongFile();
+            Assert.Equal("https://rhythmverse.co/download/abc123", old.DownloadPageUrl);
+            Assert.True(InstallRecord.CanDownload(old));
+            Assert.False(InstallRecord.CanDownload(new InstallRecord { Source = "encore", FileId = "x" }.ToSongFile()));
+        }
+
+        [Fact]
         public async Task An_externally_hosted_song_is_flagged_not_downloaded()
         {
             var (queue, downloader, _) = NewQueue();

@@ -38,6 +38,9 @@ namespace YargSongBrowser.Downloads
         public DownloadState State { get; internal set; } = DownloadState.Queued;
         public long Bytes { get; internal set; }
         public long? Total { get; internal set; }
+        /// <summary>Downloaded again on purpose (Download Again): installed over the copy already there.</summary>
+        public bool Again { get; internal set; }
+
         /// <summary>Set when Installed or AlreadyInstalled.</summary>
         public string Folder { get; internal set; }
         public string ExternalUrl { get; internal set; }
@@ -120,15 +123,19 @@ namespace YargSongBrowser.Downloads
             lock (_lock) return _items.LastOrDefault(i => i.Song.Key == song.Key);
         }
 
-        /// <summary>Adds a song; returns its item. A song already queued or downloading isn't added twice.</summary>
-        public DownloadItem Enqueue(SongFile song)
+        /// <summary>
+        /// Adds a song; returns its item. A song already queued or downloading isn't added twice. With
+        /// <paramref name="again"/>, a song already installed is downloaded and installed over its copy anyway (Download
+        /// Again: Crono141 had a download YARG couldn't play and no way to fetch it again).
+        /// </summary>
+        public DownloadItem Enqueue(SongFile song, bool again = false)
         {
             DownloadItem item;
             lock (_lock)
             {
                 var existing = _items.LastOrDefault(i => i.Song.Key == song.Key);
                 if (existing != null && !existing.IsFinished) return existing;
-                item = new DownloadItem(song);
+                item = new DownloadItem(song) { Again = again };
                 _items.Add(item);
             }
             Start(item);
@@ -168,7 +175,7 @@ namespace YargSongBrowser.Downloads
         private async Task RunAsync(DownloadItem item, CancellationToken cancel)
         {
             var installed = _index.Find(item.Song);
-            if (installed != null && !installed.IsOutdated(item.Song)) // an outdated copy is downloaded again and replaced
+            if (installed != null && !item.Again && !installed.IsOutdated(item.Song)) // an outdated copy is downloaded again and replaced
             {
                 item.Folder = installed.Folder;
                 Set(item, DownloadState.AlreadyInstalled);

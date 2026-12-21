@@ -644,11 +644,18 @@ namespace YargSongBrowser.UI.Library
                     if (download.Item != null) Services.Queue?.ClearFinished();
                     Refresh(force: true);
                 }));
+                AddOtherCharts(items, download.Song);
                 AddSongPage(items, download);
                 return items;
             }
 
             var song = row.Song;
+            // A download YARG can't play (no library song from it): fetching it again, or another chart, comes first.
+            if (song == null && download != null && download.Section == DownloadsSection.Downloaded)
+            {
+                AddDownloadAgain(items, download.Song);
+                AddOtherCharts(items, download.Song);
+            }
             bool isHidden = row.View == LibraryView.Hidden || (row.Hidden != null && song != null);
             if (song != null && !isHidden)
                 items.Add(new BrowserPopup.Item("Play", () => StartCoroutine(NextFrame(() => Play(song)))));
@@ -679,6 +686,8 @@ namespace YargSongBrowser.UI.Library
                 ? (song.Kind == SongKind.Folder || song.Kind == SongKind.ExCon ? song.Location : System.IO.Path.GetDirectoryName(song.Location))
                 : download?.Folder;
             if (folder != null) items.Add(new BrowserPopup.Item("Open Song Folder", () => OpenFolder(folder)));
+            if (download != null && download.Section == DownloadsSection.Downloaded && song != null)
+                AddDownloadAgain(items, download.Song);
             if (download != null) AddSongPage(items, download);
             return items;
         }
@@ -761,6 +770,43 @@ namespace YargSongBrowser.UI.Library
             });
         }
 
+
+        private void AddDownloadAgain(List<BrowserPopup.Item> items, Sources.SongFile song) =>
+            items.Add(new BrowserPopup.Item("Download Again", () => DownloadAgain(song)));
+
+        /// <summary>Find Other Charts: the browser, searching both stores for the same artist and title.</summary>
+        private void AddOtherCharts(List<BrowserPopup.Item> items, Sources.SongFile song)
+        {
+            string search = (song.Artist + " " + song.Title).Trim();
+            if (search.Length < 3) return;
+            items.Add(new BrowserPopup.Item("Find Other Charts", () => StartCoroutine(NextFrame(() =>
+            {
+                SetLibraryMode(false, _view);
+                SearchFor(search);
+            }))));
+        }
+
+        /// <summary>
+        /// Downloads a song again over its installed copy (a download YARG couldn't play may have been damaged on the way).
+        /// A download from before the links were kept, from a store that needs one (Chorus Encore), can't be: the toast
+        /// points to Find Other Charts, which lists the same chart too.
+        /// </summary>
+        internal static void DownloadAgain(Sources.SongFile song)
+        {
+            if (Services.Queue == null || Services.Root != DownloadFolder.Current)
+            {
+                Notify.Warning("The download folder isn't ready yet. Try again in a moment.");
+                _ = Services.OpenFolderAsync(DownloadFolder.Current);
+                return;
+            }
+            if (!InstallRecord.CanDownload(song))
+            {
+                Notify.Info($"This download of {song.Title} is from before its link was kept. Use Find Other Charts to download it from the store.");
+                return;
+            }
+            Services.Queue.Enqueue(song, again: true);
+            Notify.Info($"Downloading {song.Title} again.");
+        }
 
         private void Retry(DownloadEntry entry)
         {

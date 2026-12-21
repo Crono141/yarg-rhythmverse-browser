@@ -481,7 +481,7 @@ namespace YargSongBrowser.UI.Library
                     _sidebar.SetButton("In Library", false);
                     break;
                 case RowAction.CantPlay:
-                    _sidebar.SetButton("Can't Play", false);
+                    _sidebar.SetButton("Can't Play...", true); // its choices: download again, other charts, remove
                     break;
                 case RowAction.Update:
                     _sidebar.SetButton("Update Song", true);
@@ -639,11 +639,37 @@ namespace YargSongBrowser.UI.Library
                     Notify.Info($"{song.Title} is already in your library.");
                     break;
                 case RowAction.CantPlay:
-                    string folder = Services.Index?.Find(song)?.Folder;
-                    Notify.Warning($"YARG can't play this download of {song.Title}: {Downloads.BadSongsFile.Short(folder != null ? DownloadLibrary.CantPlayReason(folder) : null)}.");
+                    OpenCantPlay(song);
                     break;
             }
             RefreshViewsObjects();
+        }
+
+        /// <summary>
+        /// A download YARG can't play: why (in a toast), and what can be done. The file itself may be the trouble (Crono141's
+        /// "Knights of Cydonia": YARG's scanner rejects that chart's notes.mid), so another chart of the song is offered too.
+        /// </summary>
+        private void OpenCantPlay(SongFile song)
+        {
+            var installed = Services.Index?.Find(song);
+            string folder = installed?.Folder;
+            Notify.Warning($"YARG can't play this download of {song.Title}: {Downloads.BadSongsFile.Short(folder != null ? DownloadLibrary.CantPlayReason(folder) : null)}.");
+            string search = (song.Artist + " " + song.Title).Trim();
+            _popup.Show("Can't Play", () =>
+            {
+                var items = new List<BrowserPopup.Item> { new BrowserPopup.Item("Download Again", () => DownloadAgain(song)) };
+                if (search.Length >= 3) items.Add(new BrowserPopup.Item("Find Other Charts", () => SearchFor(search)));
+                if (folder != null)
+                {
+                    var folderSong = new LibrarySong
+                    {
+                        Artist = song.Artist, Title = song.Title, Charter = song.Charter, Location = folder, Kind = SongKind.Folder,
+                    };
+                    items.Add(new BrowserPopup.Item("Remove Download", () => _ = LibraryActions.Remove(folderSong, new[] { folderSong })));
+                }
+                items.Add(new BrowserPopup.Item("Cancel", () => { }));
+                return items;
+            });
         }
 
         // ------------------------------------------------------------ search and filters
@@ -817,6 +843,8 @@ namespace YargSongBrowser.UI.Library
                 var action = ActionFor(song, out var item);
                 if (action == RowAction.Busy && item != null)
                     items.Add(new BrowserPopup.Item("Cancel Download", () => Services.Queue?.Cancel(item)));
+                if (action is RowAction.Installed or RowAction.CantPlay)
+                    items.Add(new BrowserPopup.Item("Download Again", () => DownloadAgain(song)));
                 if (song.DetailUrl.Length > 0)
                     items.Add(new BrowserPopup.Item("Open Song Page",
                         () => Application.OpenURL(song.DetailUrl)));

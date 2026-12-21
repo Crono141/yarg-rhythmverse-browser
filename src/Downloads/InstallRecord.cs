@@ -38,6 +38,12 @@ namespace YargSongBrowser.Downloads
         [JsonProperty("length", NullValueHandling = NullValueHandling.Ignore)] public long? SongLengthSeconds;
         [JsonProperty("origin", NullValueHandling = NullValueHandling.Ignore)] public string Origin;
 
+        // Where it was downloaded from (1.7.0), so it can be downloaded again; older records don't have them.
+        [JsonProperty("download_url", NullValueHandling = NullValueHandling.Ignore)] public string DownloadUrl;
+        [JsonProperty("download_page_url", NullValueHandling = NullValueHandling.Ignore)] public string DownloadPageUrl;
+        [JsonProperty("no_video_url", NullValueHandling = NullValueHandling.Ignore)] public string NoVideoUrl;
+        [JsonProperty("external_url", NullValueHandling = NullValueHandling.Ignore)] public string ExternalUrl;
+
         /// <summary>A .sng downloaded in its copy with a video inside (Chorus Encore), which the folder doesn't show.</summary>
         [JsonProperty("bundled_video", NullValueHandling = NullValueHandling.Ignore)] public bool? BundledVideo;
 
@@ -77,7 +83,13 @@ namespace YargSongBrowser.Downloads
             Year = song.Year,
             SongLengthSeconds = song.SongLengthSeconds,
             Origin = song.Origin,
+            DownloadUrl = NullIfEmpty(song.DownloadUrl),
+            DownloadPageUrl = NullIfEmpty(song.DownloadPageUrl),
+            NoVideoUrl = NullIfEmpty(song.NoVideoUrl),
+            ExternalUrl = NullIfEmpty(song.ExternalUrl),
         };
+
+        private static string NullIfEmpty(string s) => string.IsNullOrEmpty(s) ? null : s;
 
         /// <summary>The song as far as the record knows it, for showing a download made in an earlier session.</summary>
         public SongFile ToSongFile() => new SongFile
@@ -101,7 +113,16 @@ namespace YargSongBrowser.Downloads
             Year = Year,
             SongLengthSeconds = SongLengthSeconds,
             Origin = Origin ?? "",
+            DownloadUrl = DownloadUrl ?? "",
+            // A Rhythmverse file's download page is known from its id, for records from before the links were kept.
+            DownloadPageUrl = DownloadPageUrl ?? (Source == "rhythmverse" && FileId.Length > 0 ? "https://rhythmverse.co/download/" + FileId : ""),
+            NoVideoUrl = NoVideoUrl ?? "",
+            ExternalUrl = ExternalUrl ?? "",
         };
+
+        /// <summary>Whether <paramref name="song"/> has what its store needs to download it (a link, or a download page).</summary>
+        public static bool CanDownload(SongFile song) =>
+            song.IsExternal || song.DownloadUrl.Length > 0 || song.DownloadPageUrl.Length > 0;
 
         /// <summary>When it was downloaded (UTC), if the record says.</summary>
         public DateTime? DownloadedAtUtc =>

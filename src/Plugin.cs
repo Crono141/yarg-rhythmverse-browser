@@ -235,7 +235,9 @@ namespace YargSongBrowser
                     Notify.Success($"Downloaded {name}. Refresh the music library to play it.", UI.Library.SongBrowserMenu.OpenDownloads);
                     return;
                 }
-                if (videoIniChanged) DownloadLibrary.MarkChanged(item.Folder); // in case YARG listed it meanwhile
+                // In case YARG listed it meanwhile: a video changed song.ini, or the song was downloaded again over its
+                // copy (the same chart has the same hash, so the files changing under YARG's entry must be said).
+                if (videoIniChanged || item.Again) DownloadLibrary.MarkChanged(item.Folder);
                 await DownloadLibrary.RescanAsync(DownloadFolder.Current);
                 queue.Advance(item, DownloadState.InLibrary);
 
