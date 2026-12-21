@@ -341,6 +341,11 @@ namespace YargSongBrowser.UI.Library
                 LibraryBack();
                 return;
             }
+            if (_backToQuickplay)
+            {
+                MenuManager.Instance.PopMenu();
+                return;
+            }
             if (_searchField != null && (_searchField.text.Length > 0 || _lastSearchText.Length > 0))
             {
                 _searchField.text = "";

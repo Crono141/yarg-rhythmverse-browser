@@ -37,6 +37,12 @@ namespace YargSongBrowser.UI.Library
 
         /// <summary>Opened as Quickplay's Manage Library: Back goes back to Quickplay rather than to the browser.</summary>
         private bool _libraryOnly;
+
+        /// <summary>
+        /// Opened from Quickplay's Search Stores row: Red goes straight back to Quickplay, where the search still shows
+        /// (with anything just downloaded in it), rather than clearing the store search first (Crono141, 2026-12-21).
+        /// </summary>
+        private bool _backToQuickplay;
         private LibraryView _view = LibraryView.Downloaded;
         private string _libraryQuery = "";
         private string _rowsShape;
@@ -82,7 +88,7 @@ namespace YargSongBrowser.UI.Library
         public static void OpenLibraryFromQuickplay()
         {
             _openLibraryOnly = true;
-            OpenLibrary(DefaultView());
+            OpenLibrary(LibraryView.AllSongs); // Crono141: the whole library first; downloads are a Blue away
         }
 
         /// <summary>
@@ -125,6 +131,7 @@ namespace YargSongBrowser.UI.Library
         private void TakeOpenRequest()
         {
             _libraryOnly = false;
+            _backToQuickplay = false;
             if (_openLibrary is LibraryView view)
             {
                 _openLibrary = null;
@@ -137,6 +144,7 @@ namespace YargSongBrowser.UI.Library
                 _downloads = false;
                 // ApplyModeLook puts the browser's last search in the box, and Search reads it from there.
                 if (_openSearch != null) _lastSearchText = _openSearch;
+                _backToQuickplay = _openSearch != null;
             }
             _openLibraryOnly = false;
         }
