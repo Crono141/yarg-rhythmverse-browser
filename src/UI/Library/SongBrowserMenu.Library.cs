@@ -35,6 +35,7 @@ namespace YargSongBrowser.UI.Library
         private LibraryView _view = LibraryView.Downloaded;
         private string _libraryQuery = "";
         private string _rowsShape;
+        private float _nextLibraryUpdate;
         private List<LibraryRow> _rows = new List<LibraryRow>();
 
         // The lists of library songs, built off the main thread from the inputs below; rebuilt when one changes.
@@ -216,7 +217,6 @@ namespace YargSongBrowser.UI.Library
             string downloaded = string.Join("|", _downloadEntries.Where(d => d.Section == DownloadsSection.Downloaded).Select(d => d.Key));
             string from = $"{_songs.Count}:{System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(_songsArray ?? this)}:{Choices.Version}:" +
                           $"{LibraryActions.VideoEpoch}:{LibraryActions.FilesEpoch}:{downloaded.GetHashCode()}";
-            if (force) from += ":" + _buildNumber;
             if (from == _builtFrom || from == _buildingFrom) return;
             _ = Build(from);
         }
@@ -316,8 +316,19 @@ namespace YargSongBrowser.UI.Library
         private void RefreshLibraryScreen(bool force)
         {
             ReadLibraryInputs(force);
+            bool downloadList = _view == LibraryView.InProgress || _view == LibraryView.Failed;
+            if (!force && !downloadList && _rowsShape != null && Time.unscaledTime < _nextLibraryUpdate)
+            {
+                UpdateLibraryHeader();
+                return;
+            }
+            // A list of library songs only changes with a build; its statuses (Finding Video) are looked at every second.
+            _nextLibraryUpdate = Time.unscaledTime + 1f;
             var rows = CurrentRows();
-            string shape = (int) _view + "#" + string.Join("|", rows.Select(r => r.Key)) + (rows.Count == 0 ? EmptyText() : "");
+            string shape = downloadList
+                ? (int) _view + "#" + string.Join("|", rows.Select(r => r.Key))
+                : (int) _view + "#" + _builtFrom + "#" + _libraryQuery + "#" + rows.Count;
+            if (rows.Count == 0) shape += EmptyText();
             _rows = rows;
             if (force || shape != _rowsShape)
             {
@@ -331,7 +342,8 @@ namespace YargSongBrowser.UI.Library
             }
             else
             {
-                var byId = rows.ToDictionary(r => "Library:" + r.Key, r => r, StringComparer.Ordinal);
+                var byId = new Dictionary<string, LibraryRow>(StringComparer.Ordinal);
+                foreach (var fresh in rows) byId["Library:" + fresh.Key] = fresh;
                 foreach (var row in ViewList.OfType<LibraryRowType>())
                     if (byId.TryGetValue(row.StableId, out var fresh)) row.Update(fresh);
                 RefreshViewsObjects();

@@ -9,7 +9,7 @@ Since 1.3.0 (Crono141, 2026-12-21), each downloaded song that comes without a vi
 3. `VideoFinder` (`src/Downloads/VideoFinder.cs`) runs `chvideo auto "<song folder>" --yes [--allow-unofficial] [--min-height N]`, one song at a time, at below-normal priority, off Unity's main thread. Pointed at one song folder, `chvideo auto` treats it as a library of one song (checked with chvideo 1.x: "Library: 1 songs, 1 without a video").
 4. chvideo searches YouTube for the official music video, turns down lyric videos, covers, live versions and so on, checks by audio that the video is the chart's recording, syncs it, and saves `video.webm` (VP8, which YARG plays on every platform) in the song folder, setting `video_start_time = 0`.
 5. chvideo exits with 0 whether or not it found a video, so the plugin decides by whether the folder now has a video (`SongVideos.HasVideo`: `bg`, `background` or `video` with `.mp4`, `.mov`, `.webm` or `.mkv`, as YARG.Core's `SongEntry` looks for). The reason for a miss is chvideo's own plan line (`... -> FAILED: <reason>`).
-6. The download folder is then scanned into the library, and one toast says the song is in the library (with its music video, if it got one). The Downloads screen's sidebar says why a song got no video. chvideo's full output is kept in `BepInEx/cache/YargSongBrowser/video-logs/<song>.log`.
+6. The download folder is then scanned into the library, and one toast says the song is in the library (with its music video, if it got one). The Library screen's sidebar says why a song got no video. chvideo's full output is kept in `BepInEx/cache/YargSongBrowser/video-logs/<song>.log`.
 
 ### Why the video comes before the scan (1.5.0)
 
@@ -43,9 +43,23 @@ Checked here with two real CONs from Rhythmverse and the nightly b4513 YARG.Core
 
 **Flatpak:** inside a Flatpak sandbox the host's programs aren't visible, so the plugin runs chvideo through `flatpak-spawn --host`. That only works if the sandbox is allowed to talk to the host (`org.freedesktop.Flatpak`); otherwise the toast says chvideo couldn't be started. Not yet tried.
 
+## Any song in the library, and fixing a bad video (1.6.0)
+
+Crono141 got two videos that didn't line up in his first tests and asked to delete a video or fetch a different one, for any song in the library, not only downloads. The Library screen (docs/LIBRARY.md, "The Library screen") does it:
+
+- **Find Video** works on any unpacked chart or packed CON song of YARG's library (`Plugin.FindVideoFor(LibrarySong)`): chvideo runs on the chart's own folder, or for a CON on that one song only (`VideoFinder.FindAsync(folder, name, settings, onlyCon, onlySubName)`: other CONs in the folder and the pack's other songs are left alone). `.sng` files and extracted CONs can't take one.
+- **Which video it got:** Crono141's chvideo prints the video under each song in its summary (`        from https://www.youtube.com/watch?v=...`); `Chvideo.InstalledSource` reads it, and the plugin keeps it per song in `library.json` (`LibraryChoices.SetUsedVideo`, keyed by the song's folder, or `<CON path>|<sub name>`). Stock chvideo doesn't print it, so the video is unknown then.
+- **Delete Video** (`LibraryFiles.DeleteVideo`): deletes the chart's `bg`/`background`/`video` files, and puts back `song.ini` from `song.ini.chvideo.bak`, the copy chvideo makes before it first edits `song.ini`. For a CON song only `<sub>.*` beside the CON is deleted: a video named for the CON or the folder belongs to every song there, so that one is left (and said). The video the song had is then **turned down** (`RejectUsedVideo`).
+- **Find Different Video** deletes the video and runs chvideo with `--skip-video <link>` for every video turned down for that song, so its next-best match is picked. Only a chvideo with that option can (the plugin asks once with `chvideo auto --help`: `VideoFinder.CanSkip`); without it the plugin says so and does nothing, since chvideo would pick the same video again. If the old video wasn't recorded (found before 1.6.0, or by hand), the toast says chvideo may find the same one.
+- **After a change**, an unpacked chart's `song.ini` differs from what YARG scanned, so YARG would refuse the song (see "Why the video comes before the scan"). Its folder is marked changed (`DownloadLibrary.MarkChanged`) and, if it's outside the download folder, added to the plugin's scan until YARG's own rescan has it (`DownloadLibrary.ScanFolders`), so the song keeps playing. A CON isn't changed, so it needs nothing.
+
+### `--skip-video` in chvideo
+
+Added on Crono141's chvideo fork ([Crono141/chvideo](https://github.com/Crono141/chvideo), branch `skip-video`), with tests, to go back to chvideo as a pull request: `chvideo auto ... --skip-video <link or id>` (repeatable) drops those results before ranking, and counts them in the "rejected" reasons; the run summary names each song's video. Install it with `uv tool install --force git+https://github.com/Crono141/chvideo@skip-video`.
+
 ## Whole libraries
 
-Not done in game: a first pass over a large library takes hours (YouTube rate limits, and VP8 encoding is heavy), which would make the game stutter. Run `chvideo auto` on the library directly; see chvideo's README, including `--plan`, `--allow-unofficial`, `--min-height` and the block list.
+A first pass over a large library takes hours (YouTube rate limits, and VP8 encoding is heavy). Running `chvideo auto` on the library directly is quickest; see chvideo's README, including `--plan`, `--allow-unofficial`, `--min-height` and the block list. In game, the Library screen's No Video list has **Find Videos for These Songs** (Orange), which queues them all, one at a time at low priority, after asking.
 
 ## YouTube
 

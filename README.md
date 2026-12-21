@@ -2,7 +2,7 @@
 
 A BepInEx 5 plugin for [YARG](https://github.com/YARC-Official/YARG) that adds a **Song Browser** to YARG's main menu: browse, search, preview and download songs from song sites without leaving the game, then play them straight away. It works with a guitar, drums, a gamepad, a mouse or a keyboard. Two stores: [Rhythmverse](https://rhythmverse.co) and [Chorus Encore](https://www.enchor.us).
 
-**Status: 1.5.0 (2026-12-21). Needs nightly YARG** (tested on b4513).
+**Status: 1.6.0 (2026-12-21). Needs nightly YARG** (tested on b4513).
 
 ## What it does
 
@@ -15,6 +15,7 @@ A BepInEx 5 plugin for [YARG](https://github.com/YARC-Official/YARG) that adds a
 - **One-button downloads** (Green, "Download Song") from Rhythmverse's own files, Google Drive and Dropbox links (files and folders), and Chorus Encore's `.sng` files, with their video backgrounds (or without: More Options). Two downloads run at a time; the row shows progress, then "In Library".
 - **Play without a rescan.** A downloaded song appears in the music library straight away. A newer version of a song replaces the old one in the library. A song YARG can't play says so ("Can't Play") with YARG's reason.
 - **Knows your library.** Songs you already have are marked ("In Library", or "Other Chart in Library" for a different chart of the same song), or hidden if you choose.
+- **Manages your library** (the Library screen): your downloads and every song in YARG's library, with lists of duplicates, songs without a video, hidden and removed songs. Hide a song, remove it (and put it back), find its music video, or delete a bad one and find a different one.
 - **Hides what it can't download**: official DLC whose link only leads to a store, and (optionally) Rock Band CON files.
 - **Settings** under Orange (More Options): the store to browse, previews, video backgrounds, hide songs in your library, hide Rock Band CONs, and the download folder (picked in game). Downloads go to `~/YARG Songs/Downloads` (Linux) or `Documents\YARG Songs\Downloads` (Windows) unless you change it.
 - **Polite to the song sites**: it only asks a store for what you look at (one page at a time, the next page when you scroll near the end of its list), with one list request per store and two downloads at a time, and caches answers and album art.
@@ -92,25 +93,47 @@ Install chvideo once (it needs FFmpeg with its VP8 encoder, and uv):
 
 Check FFmpeg can make the videos YARG plays: `ffmpeg -hide_banner -encoders | grep libvpx` should list `libvpx`. Then restart YARG.
 
-In More Options (Orange): **Find Music Videos** (on by default; it says "chvideo Not Installed" until it finds chvideo), **Accept Fan Uploads** (old videos are often only on YouTube as fan re-uploads; lyric videos, covers and live versions are still turned down), **Minimum Video Quality** (480p by default; Any, 720p or 1080p), and **Find Videos for Earlier Downloads**.
+On the Library screen, Green and Yellow find a song's video, or a different one (see below). In More Options (Orange): **Find Music Videos** (on by default; it says "chvideo Not Installed" until it finds chvideo), **Accept Fan Uploads** (old videos are often only on YouTube as fan re-uploads; lyric videos, covers and live versions are still turned down), **Minimum Video Quality** (480p by default; Any, 720p or 1080p), and **Find Videos for Earlier Downloads**.
 
-Unpacked charts and Rock Band CONs can get a video. For a CON, the plugin copies the song's audio out of it (only when the audio isn't encrypted; encrypted CONs, such as official Rock Band songs, are skipped), lets chvideo sync the video to it, and saves the video beside the CON, where YARG plays it. The CON itself isn't changed. Chorus Encore's `.sng` files can't take one; Encore charts that have a video come with it when **Download Video Backgrounds** is on. For a whole existing library, run chvideo on it directly (`chvideo auto <your songs folder>`); doing that in game would take hours. Details: [docs/VIDEOS.md](docs/VIDEOS.md).
+Unpacked charts and Rock Band CONs can get a video. For a CON, the plugin copies the song's audio out of it (only when the audio isn't encrypted; encrypted CONs, such as official Rock Band songs, are skipped), lets chvideo sync the video to it, and saves the video beside the CON, where YARG plays it. The CON itself isn't changed. Chorus Encore's `.sng` files can't take one; Encore charts that have a video come with it when **Download Video Backgrounds** is on. For a whole existing library, running chvideo on it directly (`chvideo auto <your songs folder>`) is quicker; the Library screen's No Video list can also do it in the background, one song at a time. Details: [docs/VIDEOS.md](docs/VIDEOS.md).
+
+**Find Different Video** needs a chvideo that can leave a video out (`--skip-video`), which is in Crono141's copy of chvideo until it's in chvideo itself. To use that one instead (same commands otherwise):
+
+```bash
+uv tool install --force git+https://github.com/Crono141/chvideo@skip-video
+```
+
+Without it, Find Different Video says so; Delete Video and Find Video still work.
 
 YouTube's terms of service don't allow downloading with third-party tools. The plugin doesn't download anything from YouTube itself; it starts chvideo when you've installed it and left Find Music Videos on.
 
-### The Downloads screen
+### The Library screen
 
-More Options → **Downloads** (or click a download's message) lists:
+More Options → **Library** (or click a download's message) manages your downloads and your **whole YARG library**, one list at a time. **Blue** picks the list (each shows how many songs it has):
 
 - **In Progress:** queued, downloading, processing (installing and adding it to the library) and finding its video.
-- **Failed or Cancelled:** kept after YARG restarts, so you can retry them.
-- **Downloaded:** every song in your download folder, newest first.
+- **Failed Downloads:** failed or cancelled, kept after YARG restarts, so you can retry them.
+- **All Songs:** every song in YARG's library, by artist.
+- **Downloaded:** every song you downloaded with the browser, newest first, by month. Songs left in an earlier download folder are listed too.
+- **Duplicates:** songs in your library more than once (same artist and title), each set under one header, with who charted each copy.
+- **No Video:** songs that could get a music video and don't have one.
+- **Hidden:** songs you hid from YARG's library.
+- **Removed:** songs you removed, which you can put back.
 
-Each row shows the song and artist, then its status, a filmstrip when the song has a video, and the store it came from. The sidebar has the rest: album art and details, when it was downloaded, why it failed or why YARG can't play it, whether it has a video, and its folder. Its button does what fits: **Retry Download** for a failed one, **Find Video** for a downloaded song without one.
+Each row shows the song and artist, then its status, a filmstrip when the song has a video, and the store it came from. The sidebar has the rest: album art and details, dates, why a download failed or why YARG can't play it, its video (and which YouTube video it is, when the browser added it), and where it is. The search box searches the list you're on.
 
-Buttons: Green does the sidebar button's action; **Yellow** finds the selected song's video; **Blue** cancels a download that's still queued or downloading; Orange has **Find Videos for All Downloads**, **Clear Failed and Cancelled** and **Open Song Folder**; Red goes back to the Song Browser.
+**Green** opens the selected song's actions; the sidebar's button does the first one:
 
-A download is only announced once it can be played: when Find Music Videos is on, its video is found first, then it's added to the library.
+- **Find Video**, or for a song that has one, **Find Different Video** (deletes the video and finds another, leaving out the ones you turned down) and **Delete Video** (deletes it, puts back the song.ini chvideo changed, and remembers not to pick that video again). See [Music videos for downloads](#music-videos-for-downloads) for the chvideo this needs.
+- **Hide from Library:** YARG's music library stops listing it; its files stay where they are. **Unhide** brings it back. Hidden songs are taken out of YARG's list each time it sorts, so they stay hidden after restarts and rescans.
+- **Remove Song:** moves the song out of your song folders, into a **Removed Songs** folder beside your download folder (or `~/YARG Removed Songs` if YARG scans that). It's gone from the music library at once. On the Removed list, **Put It Back** returns it to where it was, and **Delete for Good** deletes it (Orange: **Empty Removed Songs**). A Rock Band CON is one file holding all its songs, so removing one of its songs removes the whole pack; it asks first.
+- **Retry Download**, **Cancel Download**, **Open Song Folder**, **Open Song Page**.
+
+**Yellow** is the video button: Find Video, or for a song with a video, Find Different Video or Delete Video. **Orange** has the list's options: Find Videos for every song on the No Video list (chvideo does one at a time, about a minute each), Find Videos for All Downloads, Clear Failed and Cancelled, Unhide All, Empty Removed Songs, the download folder, and Back to the Song Browser. **Red** clears the search, then goes back.
+
+A download is only announced once it can be played: when Find Music Videos is on, its video is found first, then it's added to the library. A video added or deleted later is fine too: the song is scanned again by itself, so it keeps playing without a rescan.
+
+**Changing the download folder** when the old one has downloads asks what to do with them: **Move Them** moves every download to the new folder (and takes the old folder out of YARG's song folders once nothing else is in it), **Keep Them** leaves them where they are (the old folder stays one of YARG's song folders, and the Library still lists them as downloads) and puts new songs in the new folder.
 
 ### After a YARG update
 
@@ -204,7 +227,7 @@ dotnet run --project tools/SongQuery -- search "Iron Maiden" --source encore
 - `src/UI/Library/`: the Song Browser page, a clone of YARG's music library page driven by the plugin (list, sidebar, popups); `src/UI/MenuEntry.cs`: its main-menu entry. `src/Browse/`: the result list (paging, ranking, hiding CONs) and row text, without Unity, tested in `tests/`.
 - `src/Game/BrowserServices.cs`: the source, results and download queue, kept for the whole session.
 - `src/Game/`: everything that touches YARG. `HookTargets.cs` lists every YARG internal used; `HookChecker.cs` checks them; `YargProbe.cs` reads YARG's public state.
-- `src/Sources/`: song sources behind one interface (`ISongSource`: search and download), the shared models and the disk cache. `src/Sources/Rhythmverse/`: the Rhythmverse source (its website API client, parser, dictionary and downloader). `src/Sources/Encore/`: the Chorus Encore source (docs/ENCORE.md). `src/Downloads/`: the download queue, installer, installed-songs index and the CON external-processing hook (`IConConverter`, loaded from the colocated `RbCon2Yarg.dll` - docs/LIBRARY.md), the same for every source. None of these reference Unity or YARG; all are tested in `tests/`.
+- `src/Sources/`: song sources behind one interface (`ISongSource`: search and download), the shared models and the disk cache. `src/Sources/Rhythmverse/`: the Rhythmverse source (its website API client, parser, dictionary and downloader). `src/Sources/Encore/`: the Chorus Encore source (docs/ENCORE.md). `src/Manage/`: the Library screen's lists, the player's choices (hidden and removed songs, videos turned down) and its file work (removing, restoring, deleting videos, moving downloads). `src/Downloads/`: the download queue, installer, installed-songs index and the CON external-processing hook (`IConConverter`, loaded from the colocated `RbCon2Yarg.dll` - docs/LIBRARY.md), the same for every source. None of these reference Unity or YARG; all are tested in `tests/`.
 - `tools/HookAudit/`: the offline hook check. `tools/RefCheck/`: checks a built DLL binds to another YARG install. `tools/SongQuery/`: searches and downloads from a terminal, through the plugin's own code.
 - `installer/`: the Windows (`install.ps1`, run by the `.bat`) and Linux (`install.sh`) installers, and `package.sh`, which builds the release zip.
 - `docs/HOOKS.md`: YARG's hook points and how they differ between versions. `docs/INSTALL.md`: installing by hand. `docs/UI.md`: the page and its controls.
