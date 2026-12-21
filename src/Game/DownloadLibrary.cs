@@ -47,6 +47,16 @@ namespace YargSongBrowser.Game
 
         private static List<SongEntry> _songs = new List<SongEntry>();
         private static readonly List<SongEntry> Injected = new List<SongEntry>();
+
+        // Songs the player hid, and entries for songs moved away (removed, or the download folder moved), taken out of
+        // YARG's cache at each sort. Put back before the next sort, so unhiding or restoring needs only a re-sort; dropped
+        // when YARG's cache is a new one (a rescan).
+        private static readonly List<SongEntry> FilteredOut = new List<SongEntry>();
+        private static SongCache _filteredFrom;
+
+        /// <summary>The player's Library choices (hidden and removed songs), read at startup.</summary>
+        public static readonly Manage.LibraryChoices Choices =
+            new Manage.LibraryChoices(Path.Combine(BepInEx.Paths.ConfigPath, "YargSongBrowser", "library.json"));
         private static List<(string Path, string Reason)> _bad = new List<(string, string)>();
         private static bool _resortPending;
         private static bool _scanning, _scanAgain;
@@ -135,6 +145,7 @@ namespace YargSongBrowser.Game
             {
                 return;
             }
+            Choices?.ForgetMovedAwayBefore(cache);
             int before = _changed.Count;
             foreach (var folder in _changed.Where(c => c.Value < cache).Select(c => c.Key).ToList()) _changed.Remove(folder);
             if (_changed.Count != before) SaveChanged();
@@ -181,14 +192,16 @@ namespace YargSongBrowser.Game
                     // Never alongside YARG's own scan: CacheHandler keeps static progress state its loading screen reads.
                     while (YargProbe.LoadingScreenActive() == true) await Task.Delay(500);
 
-                    if (!Directory.Exists(downloadFolder)) { _songs = new List<SongEntry>(); continue; }
+                    var folders = ScanFolders(downloadFolder);
+                    if (folders.Count == 0) { _songs = new List<SongEntry>(); continue; }
                     bool fullDirectoryPlaylists = FullDirectoryPlaylists();
                     var watch = System.Diagnostics.Stopwatch.StartNew();
-                    var songs = await Task.Run(() => Scan(downloadFolder, fullDirectoryPlaylists));
+                    var songs = await Task.Run(() => Scan(folders, fullDirectoryPlaylists));
                     _bad = await Task.Run(() => BadSongsFile.Read(BadSongsPath));
                     _songs = songs;
                     ForgetChangesYargHas();
-                    Plugin.Log.LogInfo($"Download folder scanned: {songs.Count} songs, {_bad.Count} that YARG can't play, in {watch.ElapsedMilliseconds} ms.");
+                    string extra = folders.Count > 1 ? $" (and {folders.Count - 1} changed song folders elsewhere)" : "";
+                    Plugin.Log.LogInfo($"Download folder scanned{extra}: {songs.Count} songs, {_bad.Count} that YARG can't play, in {watch.ElapsedMilliseconds} ms.");
                     Refresh();
                 } while (_scanAgain);
             }
@@ -202,12 +215,30 @@ namespace YargSongBrowser.Game
             }
         }
 
+        /// <summary>
+        /// What the scan covers: the download folder, and song folders elsewhere in the library whose files changed (a
+        /// video added or deleted on the Library screen), which YARG would refuse to load until its next rescan.
+        /// </summary>
+        private static List<string> ScanFolders(string downloadFolder)
+        {
+            LoadChanged();
+            var folders = new List<string>();
+            if (Directory.Exists(downloadFolder)) folders.Add(downloadFolder);
+            foreach (string folder in _changed.Keys.OrderBy(f => f.Length))
+            {
+                if (!Directory.Exists(folder)) continue;
+                if (folders.Any(f => DownloadFolderRules.IsSameOrInside(folder, f))) continue;
+                folders.Add(folder);
+            }
+            return folders;
+        }
+
         [MethodImpl(MethodImplOptions.NoInlining)]
-        private static List<SongEntry> Scan(string folder, bool fullDirectoryPlaylists)
+        private static List<SongEntry> Scan(List<string> folders, bool fullDirectoryPlaylists)
         {
             Directory.CreateDirectory(Folder);
             // A full scan (tryQuickScan: false) that still reuses this cache for folders it has seen.
-            var cache = CacheHandler.RunScan(false, CachePath, BadSongsPath, fullDirectoryPlaylists, new List<string> { folder });
+            var cache = CacheHandler.RunScan(false, CachePath, BadSongsPath, fullDirectoryPlaylists, folders);
             return cache.Entries.Values.SelectMany(list => list).ToList();
         }
 
@@ -234,6 +265,27 @@ namespace YargSongBrowser.Game
 
             var library = UnityEngine.Object.FindAnyObjectByType<MusicLibraryMenu>(FindObjectsInactive.Exclude);
             if (library == null) return;
+            ResortIfPending();
+            library.RefreshAndReselect(preserveSelectedIndex: true);
+        }
+
+        /// <summary>
+        /// Re-sorts YARG's library whatever changed, so hidden, unhidden, removed and restored songs show as they are now:
+        /// at once if the music library is open, otherwise when it next opens.
+        /// </summary>
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        public static void Resort()
+        {
+            if (!_installed) return;
+            _resortPending = true;
+            MusicLibraryMenu.SetReload(MusicLibraryReloadState.Full);
+            var library = UnityEngine.Object.FindAnyObjectByType<MusicLibraryMenu>(FindObjectsInactive.Exclude);
+            if (library == null)
+            {
+                // Not open: re-sort now anyway, so the Library screen (which reads YARG's song list) is up to date.
+                ResortIfPending();
+                return;
+            }
             ResortIfPending();
             library.RefreshAndReselect(preserveSelectedIndex: true);
         }
@@ -273,6 +325,7 @@ namespace YargSongBrowser.Game
         {
             try
             {
+                PutBackFiltered(cache);
                 foreach (var song in Injected)
                 {
                     if (cache.Entries.TryGetValue(song.Hash, out var list))
@@ -282,6 +335,7 @@ namespace YargSongBrowser.Game
                     }
                 }
                 Injected.Clear();
+                int gone = FilterOut(cache, hiddenOnly: false);
 
                 // A download YARG lists at the same place with another hash is an older copy, from before the song was
                 // updated: YARG's cache still has the old files' entry. The fresh scan's entry takes its place, or the song
@@ -325,11 +379,70 @@ namespace YargSongBrowser.Game
                 if (Injected.Count > 0 || replaced > 0)
                     Plugin.Log.LogInfo($"Added {Injected.Count} downloaded songs to the library" +
                                        (replaced > 0 ? $", replacing {replaced} older copies of updated songs." : "."));
+                int hidden = FilterOut(cache, hiddenOnly: true);
+                if (hidden > 0 || gone > 0)
+                    Plugin.Log.LogInfo($"Left {hidden} hidden songs out of the library" +
+                                       (gone > 0 ? $", and {gone} entries of songs moved away." : "."));
             }
             catch (Exception e)
             {
                 Plugin.Log.LogWarning($"Adding downloads to the library failed: {e.Message}");
             }
+        }
+
+        /// <summary>The entries taken out at the last sort go back first, unless YARG's cache is a new one since.</summary>
+        private static void PutBackFiltered(SongCache cache)
+        {
+            if (!ReferenceEquals(cache, _filteredFrom)) FilteredOut.Clear();
+            _filteredFrom = cache;
+            foreach (var song in FilteredOut)
+            {
+                if (!cache.Entries.TryGetValue(song.Hash, out var list)) cache.Entries[song.Hash] = list = new List<SongEntry>();
+                if (!list.Contains(song)) list.Add(song);
+            }
+            FilteredOut.Clear();
+        }
+
+        /// <summary>
+        /// Takes hidden songs (by hash), or entries at places songs were moved away from (removed, or the download folder
+        /// moved: YARG still lists them there until it rescans), out of YARG's cache. Returns how many.
+        /// </summary>
+        private static int FilterOut(SongCache cache, bool hiddenOnly)
+        {
+            var choices = Choices;
+            HashSet<string> hidden = null;
+            List<string> places = null;
+            if (hiddenOnly)
+            {
+                hidden = choices.HiddenHashes();
+                if (hidden.Count == 0) return 0;
+            }
+            else
+            {
+                places = choices.RemovedPlaces().Concat(choices.MovedAwayPlaces()).Where(p => !string.IsNullOrEmpty(p)).ToList();
+                if (places.Count == 0) return 0;
+            }
+            int count = 0;
+            foreach (var hash in cache.Entries.Keys.ToList())
+            {
+                var list = cache.Entries[hash];
+                bool all = hidden != null && hidden.Contains(hash.ToString());
+                var taken = list.Where(e => all || (places != null && Gone(e, places))).ToList();
+                if (taken.Count == 0) continue;
+                foreach (var song in taken) list.Remove(song);
+                FilteredOut.AddRange(taken);
+                count += taken.Count;
+                if (list.Count == 0) cache.Entries.Remove(hash);
+            }
+            return count;
+        }
+
+        // Only while its files really are gone: a song restored, or downloaded again at the same place, is listed again.
+        private static bool Gone(SongEntry entry, List<string> places)
+        {
+            string location = entry.ActualLocation;
+            if (!places.Any(p => DownloadFolderRules.IsSameOrInside(location, p))) return false;
+            return !File.Exists(location) && !Directory.Exists(location);
         }
     }
 }

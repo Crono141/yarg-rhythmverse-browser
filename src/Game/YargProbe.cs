@@ -61,6 +61,47 @@ namespace YargSongBrowser.Game
             return list;
         }
 
+        /// <summary>
+        /// Every song in <paramref name="songs"/> (from <see cref="LibrarySongs"/>) as the Library screen works with them.
+        /// Main thread; a copy of a few fields per song.
+        /// </summary>
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        public static List<YargSongBrowser.Manage.LibrarySong> LibraryEntries(object songs)
+        {
+            var list = new List<YargSongBrowser.Manage.LibrarySong>();
+            if (!(songs is YARG.Core.Song.SongEntry[] entries)) return list;
+            foreach (var entry in entries)
+            {
+                if (entry == null) continue;
+                list.Add(Entry(entry));
+            }
+            return list;
+        }
+
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        internal static YargSongBrowser.Manage.LibrarySong Entry(YARG.Core.Song.SongEntry entry) => new YargSongBrowser.Manage.LibrarySong
+        {
+            Hash = entry.Hash.ToString(),
+            Title = entry.Name.Original ?? "",
+            Artist = entry.Artist.Original ?? "",
+            Album = entry.Album.Original ?? "",
+            Charter = entry.Charter.Original ?? "",
+            Genre = entry.Genre.Original ?? "",
+            Source = entry.Source.Original ?? "",
+            Playlist = entry.Playlist.Original ?? "",
+            Year = entry.YearAsNumber > 0 && entry.YearAsNumber < 10000 ? entry.YearAsNumber : (int?) null,
+            LengthMs = entry.SongLengthMilliseconds,
+            Kind = entry.SubType switch
+            {
+                YARG.Core.Song.EntryType.Sng => YargSongBrowser.Manage.SongKind.Sng,
+                YARG.Core.Song.EntryType.ExCON => YargSongBrowser.Manage.SongKind.ExCon,
+                YARG.Core.Song.EntryType.CON => YargSongBrowser.Manage.SongKind.Con,
+                _ => YargSongBrowser.Manage.SongKind.Folder,
+            },
+            Location = entry.ActualLocation ?? "",
+            SubName = (entry as YARG.Core.Song.RBCONEntry)?.SubName ?? "",
+        };
+
         [MethodImpl(MethodImplOptions.NoInlining)]
         public static IReadOnlyList<string> SongFolders() => SettingsManager.Settings?.SongFolders?.ToArray() ?? new string[0];
     }

@@ -68,6 +68,35 @@ namespace YargSongBrowser.Game
             }
         }
 
+        /// <summary>
+        /// Takes <paramref name="path"/> out of YARG's song folders, where it's listed as it is (not a folder above it).
+        /// True if it was there. Main thread only; fails soft.
+        /// </summary>
+        public static bool RemoveFromYargSongFolders(string path)
+        {
+            try
+            {
+                return RemoveSongFolder(path);
+            }
+            catch (Exception e)
+            {
+                Plugin.Log.LogWarning($"Could not take {path} out of YARG's song folders: {e.Message}");
+                return false;
+            }
+        }
+
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        private static bool RemoveSongFolder(string path)
+        {
+            var folders = SettingsManager.Settings?.SongFolders;
+            if (folders == null) return false;
+            int removed = folders.RemoveAll(f => DownloadFolderRules.SamePath(f, path));
+            if (removed == 0) return false;
+            SettingsManager.SaveSettings();
+            Plugin.Log.LogInfo($"Took {path} out of YARG's song folders.");
+            return true;
+        }
+
         /// <summary>Null if the folder may be used, otherwise why not, for the player.</summary>
         public static string Forbidden(string path)
         {

@@ -7,6 +7,7 @@ using YARG.Song;
 using YargSongBrowser.Browse;
 using YargSongBrowser.Downloads;
 using YargSongBrowser.Game;
+using YargSongBrowser.Manage;
 using YargSongBrowser.Sources;
 
 namespace YargSongBrowser.UI.Library
@@ -80,55 +81,62 @@ namespace YargSongBrowser.UI.Library
     }
 
     /// <summary>
-    /// One song on the Downloads screen: title and artist like a library row; the status, a filmstrip when the song has
-    /// a video, and the store's icon on the right (<see cref="StatsColumn"/>); everything else in the sidebar.
+    /// One song on the Library screen, in any of its lists: title and artist like a library row; the status, a filmstrip
+    /// when the song has a video, and the store's icon on the right (<see cref="StatsColumn"/>); everything else in the
+    /// sidebar.
     /// </summary>
-    internal sealed class DownloadRowType : ViewType
+    internal sealed class LibraryRowType : ViewType
     {
         private readonly SongBrowserMenu _menu;
-        public DownloadEntry Entry { get; private set; }
+        public LibraryRow Row { get; private set; }
+        /// <summary>The row as the sidebar shows a song: made once, so the sidebar sees the same song each time.</summary>
+        public SongFile File { get; private set; }
         /// <summary>The status as shown; the column redraws when it changes.</summary>
         public string Status { get; private set; } = "";
         public int Tone { get; private set; }
         public bool HasVideo { get; private set; }
 
-        public DownloadRowType(SongBrowserMenu menu, DownloadEntry entry)
+        public LibraryRowType(SongBrowserMenu menu, LibraryRow row)
         {
             _menu = menu;
-            Update(entry);
+            Update(row);
         }
 
-        /// <summary>Takes a newer reading of the same download; checks the folder for a video only when its status changed.</summary>
-        public void Update(DownloadEntry entry)
+        /// <summary>Takes a newer reading of the same row; checks a download's folder for a video only when its status changed.</summary>
+        public void Update(LibraryRow row)
         {
-            bool cantPlay = entry.Folder != null && DownloadLibrary.CantPlayReason(entry.Folder) != null;
-            string status = DownloadsList.Status(entry, cantPlay);
-            if (entry.Section == DownloadsSection.Downloaded && entry.Folder != null && BrowserServices.Instance.Videos?.IsQueued(entry.Folder) == true)
-                status = "Finding Video";
-            bool changed = status != Status || Entry == null;
-            Entry = entry;
-            Tone = DownloadsList.Tone(entry, cantPlay);
+            var (status, tone) = SongBrowserMenu.StatusFor(row);
+            bool changed = status != Status || Row == null || row.HasVideo != Row.HasVideo;
+            if (Row == null || File == null || !ReferenceEquals(row.Download?.Song, Row.Download?.Song) || row.Song?.Key != Row.Song?.Key)
+                File = row.ToSongFile();
+            Row = row;
+            Tone = tone;
             Status = status;
-            if (changed) HasVideo = entry.Section == DownloadsSection.Downloaded && DownloadsList.HasVideo(entry);
+            if (changed)
+            {
+                HasVideo = row.HasVideo ?? (row.Song == null && row.Download?.Section == DownloadsSection.Downloaded && DownloadsList.HasVideo(row.Download));
+            }
         }
 
         public override BackgroundType Background => BackgroundType.Normal;
-        public override string StableId => "Download:" + Entry.Key;
+        public override string StableId => "Library:" + Row.Key;
 
         public override string GetPrimaryText(bool selected) =>
-            FormatAs(SongRow.Escape(Entry.Song.Title.Length > 0 ? Entry.Song.Title : "(untitled)"), TextType.Primary, selected);
+            FormatAs(SongRow.Escape(Row.Title.Length > 0 ? Row.Title : "(untitled)"), TextType.Primary, selected);
 
         public override string GetSecondaryText(bool selected)
         {
-            string artist = FormatAs(SongRow.Escape(Entry.Song.Artist), TextType.Secondary, selected);
-            if (Entry.Song.Album.Length > 0)
-                artist += $"<size=75%><alpha=#99>  {SongRow.Escape(Entry.Song.Album)}</size><alpha=#FF>";
+            string artist = FormatAs(SongRow.Escape(Row.Artist), TextType.Secondary, selected);
+            string album = File.Album;
+            if (album.Length > 0) artist += $"<size=75%><alpha=#99>  {SongRow.Escape(album)}</size><alpha=#FF>";
+            if (Row.View == LibraryView.Duplicates && Row.Song != null && Row.Song.Charter.Length > 0)
+                artist += $"<size=75%><alpha=#99>  charted by {SongRow.Escape(Row.Song.Charter)}</size><alpha=#FF>";
             return artist;
         }
 
-        public override Sprite GetIcon() => Icons.Source(Entry.Song.Origin);
+        public override Sprite GetIcon() => Icons.Source(File.Origin);
 
-        public override void PrimaryButtonClick() => _menu.OnDownloadRowClicked(this);
+        public override void PrimaryButtonClick() => _menu.OnLibraryRowClicked(this);
     }
 
     /// <summary>A line of text in the list (the Downloads screen when it's empty). Selectable so the list has a row.</summary>

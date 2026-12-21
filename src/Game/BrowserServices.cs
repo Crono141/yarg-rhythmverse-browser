@@ -85,6 +85,9 @@ namespace YargSongBrowser.Game
         private RbCon2YargConverter _conConverter;
         private bool _conConverterProbed;
 
+        /// <summary>The Library screen's choices: hidden and removed songs, the videos turned down, earlier download folders.</summary>
+        public Manage.LibraryChoices Choices => DownloadLibrary.Choices;
+
         /// <summary>Failed and cancelled downloads, kept between sessions for the Downloads screen and retrying.</summary>
         public DownloadHistory History { get; } =
             new DownloadHistory(Path.Combine(BepInEx.Paths.CachePath, "YargSongBrowser", "download-history.json"));

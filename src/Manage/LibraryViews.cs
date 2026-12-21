@@ -63,6 +63,7 @@ namespace YargSongBrowser.Manage
                     Album = Song.Album,
                     Genre = Song.Genre,
                     Charter = Song.Charter,
+                    Origin = Song.Source,
                     Year = Song.Year,
                     SongLengthSeconds = Song.LengthMs > 0 ? Song.LengthMs / 1000 : (long?) null,
                     IsCon = Song.Kind == SongKind.Con,

@@ -71,12 +71,12 @@ namespace YargSongBrowser.UI.Library
                 var shown = ShownType(row);
                 bool isSelected = shown != null && shown == selected;
                 // A download's status changes while its row stays the same item.
-                string status = (shown as DownloadRowType)?.Status;
+                string status = shown is LibraryRowType libraryRow ? libraryRow.Status + (libraryRow.HasVideo ? "|video" : "") : null;
                 if (shown == cells.Shown && isSelected == cells.ShownSelected && status == cells.ShownStatus) continue;
                 cells.Shown = shown;
                 cells.ShownSelected = isSelected;
                 cells.ShownStatus = status;
-                if (shown is DownloadRowType download) ShowDownload(cells, download, isSelected);
+                if (shown is LibraryRowType download) ShowDownload(cells, download, isSelected);
                 else Show(cells, shown as SongRowType, isSelected);
             }
         }
@@ -102,8 +102,8 @@ namespace YargSongBrowser.UI.Library
             cells.Store.enabled = store != null;
         }
 
-        /// <summary>The Downloads screen's column: the status in its color, a filmstrip when the song has a video, the store.</summary>
-        private void ShowDownload(Cells cells, DownloadRowType row, bool selected)
+        /// <summary>The Library screen's column: the status in its color, a filmstrip when the song has a video, the store.</summary>
+        private void ShowDownload(Cells cells, LibraryRowType row, bool selected)
         {
             cells.Root.SetActive(true);
             cells.Thanks.gameObject.SetActive(false);
@@ -120,7 +120,7 @@ namespace YargSongBrowser.UI.Library
             cells.Video.color = color;
             cells.Video.gameObject.SetActive(row.HasVideo && _film != null);
 
-            var store = StoreIcon(row.Entry.Song.Source);
+            var store = row.Row.Download != null ? StoreIcon(row.Row.Download.Song.Source) : null;
             cells.Store.sprite = store;
             cells.Store.enabled = store != null;
         }

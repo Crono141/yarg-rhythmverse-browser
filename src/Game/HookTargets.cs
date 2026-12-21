@@ -57,6 +57,12 @@ namespace YargSongBrowser.Game
         /// <summary>Reading files inside packed CONs, to give their songs music videos. Without it CONs get none.</summary>
         public const string ConVideos = "ConVideos";
 
+        /// <summary>
+        /// The Library screen's view of YARG's whole library (1.6.0): the songs' details and where they are. Without it
+        /// the screen lists only downloads. Hiding and the moved-away filter ride on <see cref="Library"/>'s sort patch.
+        /// </summary>
+        public const string LibraryScreen = "LibraryScreen";
+
         private const string MenuManager = "YARG.Menu.MenuManager";
         private const string Navigation = "YARG.Menu.Navigation.";
         private const string LIB = "YARG.Menu.MusicLibrary.";
@@ -198,6 +204,28 @@ namespace YargSongBrowser.Game
             new HookTarget(Toasts, "YARG.Menu.Persistent.ToastManager", "ToastError", MemberKind.Method),
             // YARG's translation table, for the Downloads screen's help-bar labels.
             new HookTarget(Labels, "YARG.Localization.LocalizationManager", "_localizationMap", MemberKind.Field),
+            // ---- LibraryScreen: YARG's whole library, read into the Library screen's lists (YargProbe.LibraryEntries)
+            new HookTarget(LibraryScreen, "YARG.Song.SongContainer", "Songs", MemberKind.Property),
+            new HookTarget(LibraryScreen, "YARG.Core.Song.SongEntry", "Hash", MemberKind.Property),
+            new HookTarget(LibraryScreen, "YARG.Core.Song.SongEntry", "Name", MemberKind.Property),
+            new HookTarget(LibraryScreen, "YARG.Core.Song.SongEntry", "Artist", MemberKind.Property),
+            new HookTarget(LibraryScreen, "YARG.Core.Song.SongEntry", "Album", MemberKind.Property),
+            new HookTarget(LibraryScreen, "YARG.Core.Song.SongEntry", "Charter", MemberKind.Property),
+            new HookTarget(LibraryScreen, "YARG.Core.Song.SongEntry", "Genre", MemberKind.Property),
+            new HookTarget(LibraryScreen, "YARG.Core.Song.SongEntry", "Source", MemberKind.Property),
+            new HookTarget(LibraryScreen, "YARG.Core.Song.SongEntry", "Playlist", MemberKind.Property),
+            new HookTarget(LibraryScreen, "YARG.Core.Song.SongEntry", "YearAsNumber", MemberKind.Property),
+            new HookTarget(LibraryScreen, "YARG.Core.Song.SongEntry", "SongLengthMilliseconds", MemberKind.Property),
+            new HookTarget(LibraryScreen, "YARG.Core.Song.SongEntry", "SubType", MemberKind.Property),
+            new HookTarget(LibraryScreen, "YARG.Core.Song.SongEntry", "ActualLocation", MemberKind.Property),
+            new HookTarget(LibraryScreen, "YARG.Core.Song.EntryType", null, MemberKind.Type),
+            new HookTarget(LibraryScreen, "YARG.Core.Song.RBCONEntry", "SubName", MemberKind.Property),
+            new HookTarget(LibraryScreen, "YARG.Core.Song.SortString", "Original", MemberKind.Property),
+            // Where removed songs mustn't go, and taking an emptied download folder out of YARG's song folders.
+            new HookTarget(LibraryScreen, "YARG.Settings.SettingsManager+SettingContainer", "SongFolders", MemberKind.Field),
+            new HookTarget(LibraryScreen, "YARG.Settings.SettingsManager", "SaveSettings", MemberKind.Method),
+            new HookTarget(LibraryScreen, "YARG.Helpers.PathHelper", "SetlistPath", MemberKind.Property),
+
             // YARG's own CON reader: the file list and a stream for one file (docs/VIDEOS.md, "CONs").
             new HookTarget(ConVideos, "YARG.Core.IO.CONFile", "TryParseListings", MemberKind.Method),
             new HookTarget(ConVideos, "YARG.Core.IO.CONFile", "FindListing", MemberKind.Method),

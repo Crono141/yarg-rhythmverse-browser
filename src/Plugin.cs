@@ -77,6 +77,9 @@ namespace YargSongBrowser
         /// <summary>30-second previews of the selected song from Deezer.</summary>
         internal static ConfigEntry<bool> Previews { get; private set; }
 
+        // Library screen
+        internal static ConfigEntry<string> RemovedFolderSetting { get; private set; }
+
         private Harmony _harmony;
 
         private void Awake()
@@ -114,6 +117,10 @@ namespace YargSongBrowser
                 "Leave Rock Band CON files out of the results. Their audio may be encrypted, which YARG can't play.");
             HideInLibrary = Config.Bind("Browse", "HideSongsInLibrary", false,
                 "Leave out songs your YARG library already has (matched by artist and title, any chart). Off: they're marked instead.");
+            RemovedFolderSetting = Config.Bind("Library", "RemovedSongsFolder", "",
+                "Where the Library screen's Remove puts songs, so they leave YARG's library and can be put back. Empty: a " +
+                "Removed Songs folder beside the download folder (or YARG Removed Songs in your home folder if YARG scans " +
+                "that). It must not be inside one of YARG's song folders.");
             Previews = Config.Bind("Previews", "Enabled", true,
                 "Play a 30-second preview of the selected song, from Deezer's public music API. Sends the artist and title " +
                 "of the song you stop on to Deezer (once per song; answers are cached).");
@@ -209,6 +216,7 @@ namespace YargSongBrowser
                     videoAdded = results.Any(r => r.Added);
                     item.VideoNote = VideoNote(results);
                     LogVideoResults(results);
+                    RememberVideos(results);
                 }
 
                 queue.Advance(item, DownloadState.Scanning);
@@ -273,10 +281,16 @@ namespace YargSongBrowser
             }
         }
 
+        /// <summary>Notes the video each song got, so Delete Video can turn it down and Find Different Video skip it.</summary>
+        private static void RememberVideos(IEnumerable<VideoResult> results)
+        {
+            foreach (var result in results.Where(r => r.Added && r.Source != null))
+                DownloadLibrary.Choices.SetUsedVideo(result.SongKey, result.Source);
+        }
+
         /// <summary>
-        /// Finds a music video for a song already downloaded (the Downloads screen, Find Videos for All Downloads): in the
-        /// background, then rescans the song so YARG takes its changed files, and says what happened. With
-        /// <paramref name="quiet"/>, a song that got no video is only logged (for whole-folder runs).
+        /// Finds music videos for a folder of downloads (Find Videos for All Downloads): in the background, then rescans so
+        /// YARG takes the changed files. With <paramref name="quiet"/>, a song that got no video is only logged.
         /// </summary>
         internal static async void FindVideoFor(string folder, string name, bool quiet = false)
         {
@@ -286,7 +300,7 @@ namespace YargSongBrowser
                 var finder = BrowserServices.Instance.Videos;
                 if (finder == null)
                 {
-                    Notify.Info("Install chvideo to give downloads their music videos (see the Song Browser's README).");
+                    Notify.Info("Install chvideo to give songs their music videos (see the Song Browser's README).");
                     return;
                 }
                 if (!SongVideos.MayNeedVideo(folder))
@@ -296,23 +310,66 @@ namespace YargSongBrowser
                 }
                 if (finder.IsQueued(folder)) return;
                 var results = await finder.FindAsync(folder, name, BrowserServices.VideoSettings());
-                LogVideoResults(results);
-                var item = BrowserServices.Instance.Queue?.Items.LastOrDefault(i => i.Folder == folder);
-                if (item != null) item.VideoNote = VideoNote(results);
-                if (results.Any(r => r.Added))
-                {
-                    DownloadLibrary.MarkChanged(folder);
-                    if (DownloadLibrary.Active) await DownloadLibrary.RescanAsync(DownloadFolder.Current);
-                }
-                foreach (var result in results)
-                {
-                    if (result.Added) Notify.Success($"Added a music video to {result.Name}.");
-                    else if (!quiet) Notify.Info($"No music video for {result.Name}: {result.Reason}.");
-                }
+                await AfterVideoSearch(results, folder, quiet);
             }
             catch (Exception e)
             {
                 Log.LogWarning($"Looking for a music video for {name} failed: {e.Message}");
+            }
+        }
+
+        /// <summary>
+        /// Finds a music video for one song of the library (the Library screen), leaving out the videos the player turned
+        /// down for it. An unpacked chart or one song of a CON. Returns when it's done.
+        /// </summary>
+        internal static async System.Threading.Tasks.Task FindVideoFor(Manage.LibrarySong song, bool quiet = false)
+        {
+            try
+            {
+                var finder = BrowserServices.Instance.Videos;
+                if (finder == null)
+                {
+                    Notify.Info("Install chvideo to give songs their music videos (see the Song Browser's README).");
+                    return;
+                }
+                if (!song.CanTakeVideo)
+                {
+                    if (!quiet) Notify.Info($"{song.Display} can't take a video: chvideo works on unpacked charts and Rock Band CONs.");
+                    return;
+                }
+                string folder = song.Kind == Manage.SongKind.Con ? System.IO.Path.GetDirectoryName(song.Location) : song.Location;
+                string con = song.Kind == Manage.SongKind.Con ? song.Location : null;
+                if (finder.IsQueued(folder, con != null ? song.SubName : null)) return;
+                var settings = BrowserServices.VideoSettings();
+                settings.SkipVideos = DownloadLibrary.Choices.VideoFor(song.Key).Rejected;
+                if (!quiet) Notify.Info($"Looking for a music video for {song.Display}.");
+                var results = await finder.FindAsync(folder, song.Display, settings, con, song.SubName);
+                await AfterVideoSearch(results, folder, quiet);
+            }
+            catch (Exception e)
+            {
+                Log.LogWarning($"Looking for a music video for {song.Display} failed: {e.Message}");
+            }
+        }
+
+        private static async System.Threading.Tasks.Task AfterVideoSearch(List<VideoResult> results, string folder, bool quiet)
+        {
+            LogVideoResults(results);
+            RememberVideos(results);
+            var item = BrowserServices.Instance.Queue?.Items.LastOrDefault(i => i.Folder == folder);
+            if (item != null) item.VideoNote = VideoNote(results);
+            Game.LibraryActions.VideosChanged();
+            // chvideo rewrote song.ini: YARG would refuse the song until it's scanned again. A CON isn't changed.
+            var changed = results.Where(r => r.Added && r.Con == null).Select(r => r.ChartFolder ?? r.Folder).Distinct().ToList();
+            if (changed.Count > 0)
+            {
+                foreach (string chart in changed) DownloadLibrary.MarkChanged(chart);
+                if (DownloadLibrary.Active) await DownloadLibrary.RescanAsync(DownloadFolder.Current);
+            }
+            foreach (var result in results)
+            {
+                if (result.Added) Notify.Success($"Added a music video to {result.Name}.");
+                else if (!quiet) Notify.Info($"No music video for {result.Name}: {result.Reason}.");
             }
         }
 

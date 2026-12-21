@@ -41,8 +41,13 @@ namespace YargSongBrowser.Downloads
         public string LogFile;
         /// <summary>The video chvideo installed (its link), when it says.</summary>
         public string Source;
-        /// <summary>For a song in a CON: its sub name, which names its video.</summary>
-        public string SubName;
+        /// <summary>For a song in a CON: the CON, and its sub name, which names its video.</summary>
+        public string Con, SubName;
+        /// <summary>For an unpacked chart: the chart's own folder (the one with song.ini) that got the video.</summary>
+        public string ChartFolder;
+
+        /// <summary>The song's key on the Library screen (<c>LibrarySong.Key</c>), for remembering which video it got.</summary>
+        public string SongKey => Con != null ? Con + "|" + SubName : ChartFolder ?? Folder;
     }
 
     /// <summary>
@@ -320,12 +325,17 @@ namespace YargSongBrowser.Downloads
             {
                 if (onlyCon == null && SongVideos.FoldersMissingVideo(folder).Count > 0)
                 {
-                    var result = new VideoResult { Folder = folder, Name = name };
+                    var missing = SongVideos.FoldersMissingVideo(folder);
+                    var result = new VideoResult { Folder = folder, Name = name, ChartFolder = missing[0] };
                     results.Add(result);
                     string output = Run(folder, settings);
                     result.LogFile = WriteLog(name, output);
                     result.Added = SongVideos.FoldersMissingVideo(folder).Count == 0;
-                    if (result.Added) result.Source = Chvideo.InstalledSource(output);
+                    if (result.Added)
+                    {
+                        result.Source = Chvideo.InstalledSource(output);
+                        result.ChartFolder = missing.FirstOrDefault(SongVideos.HasVideo) ?? missing[0];
+                    }
                     else result.Reason = Chvideo.FailureReason(output);
                     return results;
                 }
@@ -378,7 +388,7 @@ namespace YargSongBrowser.Downloads
 
             foreach (var song in songs.Where(s => (onlySubName == null || s.SubName == onlySubName) && !ConVideos.HasVideo(con, s)))
             {
-                var result = new VideoResult { Folder = folder, Name = song.Display, SubName = song.SubName };
+                var result = new VideoResult { Folder = folder, Name = song.Display, Con = con, SubName = song.SubName };
                 results.Add(result);
                 string work = Path.Combine(_workRoot, Guid.NewGuid().ToString("N"));
                 try

@@ -18,6 +18,7 @@ using YARG.Menu.Persistent;
 using YargSongBrowser.Browse;
 using YargSongBrowser.Downloads;
 using YargSongBrowser.Game;
+using YargSongBrowser.Manage;
 using YargSongBrowser.Sources;
 using Object = UnityEngine.Object;
 
@@ -34,7 +35,7 @@ namespace YargSongBrowser.UI.Library
     /// Sort By (hold: the parts filter), Orange opens More Options (the browser's settings), Yellow switches Full Band
     /// and Full Band + Keys, and the search key focuses the search box.
     /// </summary>
-    internal sealed class SongBrowserMenu : ListMenu<ViewType, SongView>
+    internal sealed partial class SongBrowserMenu : ListMenu<ViewType, SongView>
     {
         /// <summary>Not a real YARG menu; YargNetplay uses 4242.</summary>
         public const MenuManager.Menu MenuId = (MenuManager.Menu) 4361;
@@ -64,12 +65,8 @@ namespace YargSongBrowser.UI.Library
         private string _pendingParts;
         private NavigationScheme _scheme;
 
-        // The Downloads screen (1.5.0, Crono141): the same page listing this session's downloads, the failed ones and
-        // every song in the download folder, with the details in the sidebar.
+        // The Library screen (SongBrowserMenu.Library.cs): the same page listing the downloads and YARG's whole library.
         private bool _downloads;
-        private static bool _openDownloads;
-        private List<DownloadEntry> _entries = new List<DownloadEntry>();
-        private string _entriesShape;
         private TextMeshProUGUI _title;
 
         private int _drawnVersion = -1;
@@ -237,10 +234,11 @@ namespace YargSongBrowser.UI.Library
             {
                 Plugin.Log.LogWarning($"Couldn't size the list above the help bar: {e.Message}");
             }
-            if (_openDownloads)
+            if (_openLibrary is LibraryView view)
             {
-                _openDownloads = false;
+                _openLibrary = null;
                 _downloads = true;
+                _view = view;
             }
             ApplyModeLook();
             Results.HideCons = Plugin.HideCons.Value;
@@ -259,7 +257,7 @@ namespace YargSongBrowser.UI.Library
             if (_scheme != null) Navigator.Instance?.RemoveScheme(_scheme);
             _scheme = null;
             _downloads = false;
-            _entriesShape = null;
+            _rowsShape = null;
             _sidebar?.ShowDetails(null);
             _sidebar?.Release();
             _preview.Stop();
@@ -302,7 +300,7 @@ namespace YargSongBrowser.UI.Library
         {
             if (_downloads)
             {
-                SetDownloadsScheme();
+                SetLibraryScheme();
                 return;
             }
             var entries = new List<NavigationScheme.Entry>
@@ -337,7 +335,7 @@ namespace YargSongBrowser.UI.Library
         {
             if (_downloads)
             {
-                SetDownloadsMode(false);
+                LibraryBack();
                 return;
             }
             if (_searchField != null && (_searchField.text.Length > 0 || _lastSearchText.Length > 0))
@@ -355,7 +353,7 @@ namespace YargSongBrowser.UI.Library
         {
             var list = new List<ViewType>();
             if (!_ready) return list;
-            if (_downloads) return DownloadRows();
+            if (_downloads) return LibraryViewRows();
             // A search lists every store's songs together; the store's icon is at the right of each row (Crono141, 2026-12-20).
             var sort = Results.Query?.Sort ?? Plugin.BrowseSort.Value;
             string section = null;
@@ -377,7 +375,7 @@ namespace YargSongBrowser.UI.Library
         {
             if (_downloads)
             {
-                RefreshDownloads(force);
+                RefreshLibraryScreen(force);
                 return;
             }
             if (force || Results.Version != _drawnVersion)
@@ -457,7 +455,7 @@ namespace YargSongBrowser.UI.Library
             if (_sidebar == null) return;
             if (_downloads)
             {
-                UpdateDownloadsSidebar();
+                UpdateLibrarySidebar();
                 return;
             }
             var song = (CurrentSelection as SongRowType)?.Song;
@@ -576,7 +574,7 @@ namespace YargSongBrowser.UI.Library
         private void DownloadSelected()
         {
             if (CurrentSelection is SongRowType row) Act(row.Song);
-            else if (CurrentSelection is DownloadRowType download) ActOnDownload(download);
+            else if (CurrentSelection is LibraryRowType libraryRow) RunPrimaryAction(libraryRow);
         }
 
         private static RowAction ActionFor(SongFile song, out DownloadItem item)
@@ -644,6 +642,7 @@ namespace YargSongBrowser.UI.Library
 
         private void Search()
         {
+            if (_downloads) return; // the Library screen's box searches its list (SearchLibrary)
             string text = _searchField != null ? _searchField.text.Trim() : "";
             if (text.Length > 0 && text.Length < 3)
             {
@@ -660,6 +659,11 @@ namespace YargSongBrowser.UI.Library
 
         private void OnSearchEdited(string text)
         {
+            if (_downloads)
+            {
+                SearchLibrary(text);
+                return;
+            }
             if (text.Trim() != _lastSearchText) Search();
         }
 
@@ -774,7 +778,7 @@ namespace YargSongBrowser.UI.Library
 
         private void OpenMoreOptions()
         {
-            if (_downloads) _popup.Show("More Options", DownloadsOptionItems);
+            if (_downloads) _popup.Show("More Options", LibraryOptionItems);
             else _popup.Show("More Options", MoreOptionItems);
         }
 
@@ -798,7 +802,7 @@ namespace YargSongBrowser.UI.Library
         {
             var items = new List<BrowserPopup.Item>();
             // Opened a frame later: switching modes while the popup still holds the help bar would upset its scheme.
-            items.Add(new BrowserPopup.Item("Downloads", () => StartCoroutine(NextFrame(() => SetDownloadsMode(true)))));
+            items.Add(new BrowserPopup.Item("Library", () => StartCoroutine(NextFrame(() => SetLibraryMode(true, DefaultView())))));
             var song = (CurrentSelection as SongRowType)?.Song;
             if (song != null)
             {
@@ -871,321 +875,6 @@ namespace YargSongBrowser.UI.Library
             return items;
         }
 
-        // ------------------------------------------------------------ the Downloads screen
-
-        /// <summary>
-        /// Opens the Downloads screen: from a download's toast, or More Options. Switches the page if it's showing,
-        /// otherwise opens it there. Only from the menus.
-        /// </summary>
-        public static void OpenDownloads()
-        {
-            try
-            {
-                var page = FindAnyObjectByType<SongBrowserMenu>(FindObjectsInactive.Exclude);
-                if (page != null && page.isActiveAndEnabled)
-                {
-                    page.SetDownloadsMode(true);
-                    return;
-                }
-                if (MenuManager.Instance == null) return;
-                _openDownloads = true;
-                MenuManager.Instance.PushMenu(MenuId);
-            }
-            catch (Exception e)
-            {
-                _openDownloads = false;
-                Plugin.Log.LogWarning($"Couldn't open the Downloads screen: {e.Message}");
-            }
-        }
-
-        private void SetDownloadsMode(bool on)
-        {
-            if (_downloads == on) return;
-            _downloads = on;
-            _entriesShape = null;
-            _drawnVersion = -1;
-            _drawnQuery = -1; // back in the browser: start at the first song
-            ApplyModeLook();
-            SetNavigationScheme();
-            if (!on) _sidebar?.ShowDetails(null);
-            Refresh(force: true);
-        }
-
-        /// <summary>The header names the mode; the search box is the browser's.</summary>
-        private void ApplyModeLook()
-        {
-            if (_title != null) _title.text = _downloads ? "Downloads" : "Song Browser";
-            if (_searchField != null && _searchField.gameObject.activeSelf == _downloads) _searchField.gameObject.SetActive(!_downloads);
-            if (_downloads) _preview.Stop();
-        }
-
-        private void SetDownloadsScheme()
-        {
-            var entries = new List<NavigationScheme.Entry>
-            {
-                new NavigationScheme.Entry(MenuAction.Up, "Menu.Common.Up", ctx =>
-                {
-                    SetWrapAroundState(!ctx.IsRepeat);
-                    SelectedIndex--;
-                }),
-                new NavigationScheme.Entry(MenuAction.Down, "Menu.Common.Down", ctx =>
-                {
-                    SetWrapAroundState(!ctx.IsRepeat);
-                    SelectedIndex++;
-                }),
-                new NavigationScheme.Entry(MenuAction.Left, "Menu.MusicLibrary.SkipSection", PreviousSection),
-                new NavigationScheme.Entry(MenuAction.Right, "Menu.MusicLibrary.SkipSection", NextSection),
-                new NavigationScheme.Entry(MenuAction.Green, "Menu.Common.Confirm", ConfirmSelected, hide: true),
-                new NavigationScheme.Entry(MenuAction.Red, "Menu.Common.Back", BackOrClearSearch, hide: true),
-                new NavigationScheme.Entry(MenuAction.Yellow, YargLabels.Key("Find Video", "Menu.Common.Confirm"), FindVideoForSelected),
-                new NavigationScheme.Entry(MenuAction.Blue, "Menu.Common.Cancel", CancelSelected),
-                new NavigationScheme.Entry(MenuAction.Orange, "Menu.MusicLibrary.MoreOptions", OpenMoreOptions),
-            };
-            if (_scheme != null) Navigator.Instance.RemoveScheme(_scheme);
-            _scheme = new NavigationScheme(entries, false);
-            _ = Navigator.Instance.PushScheme(_scheme);
-        }
-
-        private static List<DownloadEntry> ReadDownloads() => DownloadsList.Build(
-            Services.Queue?.Items ?? (IEnumerable<DownloadItem>) Array.Empty<DownloadItem>(),
-            Services.Index?.All ?? (IEnumerable<InstalledSong>) Array.Empty<InstalledSong>(),
-            Services.History.Failed);
-
-        private List<ViewType> DownloadRows()
-        {
-            var list = new List<ViewType>();
-            DownloadsSection? section = null;
-            foreach (var entry in _entries)
-            {
-                if (entry.Section != section)
-                {
-                    section = entry.Section;
-                    list.Add(new SectionRowType(DownloadsList.SectionTitle(entry.Section)));
-                }
-                list.Add(new DownloadRowType(this, entry));
-            }
-            if (list.Count == 0) list.Add(new NoteRowType("No downloads yet. Songs you download from the Song Browser show here."));
-            return list;
-        }
-
-        /// <summary>
-        /// Reads the downloads again (every quarter second while the screen shows). When the same songs are listed in the
-        /// same places, the rows just take their new statuses; otherwise the list is rebuilt, keeping the selection.
-        /// </summary>
-        private void RefreshDownloads(bool force)
-        {
-            var entries = ReadDownloads();
-            string shape = string.Join("|", entries.Select(e => (int) e.Section + ":" + e.Key));
-            _entries = entries;
-            if (force || shape != _entriesShape)
-            {
-                string selected = _entriesShape != null ? CurrentSelection?.StableId : null;
-                _entriesShape = shape;
-                RequestViewListUpdate();
-                if (selected != null && ViewList.Any(v => v.StableId == selected)) SetIndexTo(v => v.StableId == selected);
-                else SetIndexTo(v => v.IsSelectable);
-            }
-            else
-            {
-                var byId = new Dictionary<string, DownloadEntry>(StringComparer.Ordinal);
-                foreach (var entry in entries) byId["Download:" + entry.Key] = entry;
-                foreach (var row in ViewList.OfType<DownloadRowType>())
-                    if (byId.TryGetValue(row.StableId, out var entry)) row.Update(entry);
-                RefreshViewsObjects();
-            }
-            UpdateDownloadsHeader();
-            UpdateDownloadsSidebar();
-        }
-
-        private void UpdateDownloadsHeader()
-        {
-            if (_subHeader != null && _subHeader.text != "Song Browser") _subHeader.text = "Song Browser";
-            string text = TextColorer.StyleString("DOWNLOADS", MenuData.Colors.HeaderSecondary, 600);
-            if (_sortHeaderText != null && _sortHeaderText.text != text) _sortHeaderText.text = text;
-
-            int active = _entries.Count(e => e.Section == DownloadsSection.InProgress);
-            int failed = _entries.Count(e => e.Section == DownloadsSection.Failed);
-            int done = _entries.Count(e => e.Section == DownloadsSection.Downloaded);
-            string Count(int n, string label) => TextColorer.StyleString($"{n:N0}", MenuData.Colors.HeaderSecondary, 500) + " "
-                                                 + TextColorer.StyleString(label, MenuData.Colors.HeaderTertiary, 600);
-            string count = Count(active, "IN PROGRESS") + "   " + Count(failed, "FAILED") + "   " + Count(done, "DOWNLOADED");
-            if (_songCountText != null && _songCountText.text != count) _songCountText.text = count;
-        }
-
-        private enum DownloadAction
-        {
-            None,
-            Retry,
-            OpenLink,
-            FindVideo,
-        }
-
-        /// <summary>What Green (and the sidebar's button) does for a download, and the button's words.</summary>
-        private static DownloadAction ActionFor(DownloadRowType row, out string label)
-        {
-            var entry = row.Entry;
-            switch (entry.Section)
-            {
-                case DownloadsSection.InProgress:
-                    label = row.Status;
-                    return DownloadAction.None;
-                case DownloadsSection.Failed:
-                    if (entry.State == DownloadState.External)
-                    {
-                        label = "Open Download Link";
-                        return DownloadAction.OpenLink;
-                    }
-                    label = "Retry Download";
-                    return DownloadAction.Retry;
-            }
-            if (row.HasVideo)
-            {
-                label = "Has a Video";
-                return DownloadAction.None;
-            }
-            if (entry.Folder != null && Services.Videos?.IsQueued(entry.Folder) == true)
-            {
-                label = "Finding Video";
-                return DownloadAction.None;
-            }
-            if (entry.Folder != null && SongVideos.MayNeedVideo(entry.Folder))
-            {
-                label = "Find Video";
-                return DownloadAction.FindVideo;
-            }
-            label = row.Status;
-            return DownloadAction.None;
-        }
-
-        private void UpdateDownloadsSidebar()
-        {
-            if (_sidebar == null) return;
-            var row = CurrentSelection as DownloadRowType;
-            _sidebar.Show(row?.Entry.Song);
-            if (row == null)
-            {
-                _sidebar.ShowDetails(null);
-                return;
-            }
-            _sidebar.ShowDetails(DownloadDetails(row));
-            var action = ActionFor(row, out string label);
-            _sidebar.SetButton(label, action != DownloadAction.None);
-        }
-
-        /// <summary>The sidebar's lines for a download: status, date, why it failed or can't play, its video, its folder.</summary>
-        private static string DownloadDetails(DownloadRowType row)
-        {
-            var entry = row.Entry;
-            var lines = new List<string>();
-            string tone = row.Tone > 0 ? SongRow.Good : row.Tone < 0 ? SongRow.Bad : SongRow.Muted;
-            lines.Add($"<b><color={tone}>{SongRow.Escape(row.Status)}</color></b>");
-            if (entry.At is DateTime at)
-            {
-                string verb = entry.Section switch
-                {
-                    DownloadsSection.InProgress => "Queued",
-                    DownloadsSection.Failed => entry.State == DownloadState.Cancelled ? "Cancelled" : "Tried",
-                    _ => "Downloaded",
-                };
-                lines.Add($"{verb} {at.ToLocalTime().ToString("MMM d, yyyy  h:mm tt", System.Globalization.CultureInfo.InvariantCulture)}");
-            }
-            if (entry.Section == DownloadsSection.Failed && !string.IsNullOrEmpty(entry.Error)) lines.Add(SongRow.Escape(entry.Error));
-            string bad = entry.Folder != null ? DownloadLibrary.CantPlayReason(entry.Folder) : null;
-            if (bad != null) lines.Add("YARG: " + SongRow.Escape(BadSongsFile.Short(bad)));
-            if (entry.Section == DownloadsSection.Downloaded) lines.Add(row.HasVideo ? "Has a music video" : "No music video");
-            string note = entry.Item?.VideoNote;
-            if (note != null && !(row.HasVideo && note == "Video added")) lines.Add(SongRow.Escape(note));
-            if (entry.Folder != null) lines.Add($"<size=80%><alpha=#99>{SongRow.Escape(System.IO.Path.GetFileName(entry.Folder))}<alpha=#FF></size>");
-            return string.Join("\n", lines);
-        }
-
-        public void OnDownloadRowClicked(DownloadRowType row)
-        {
-            if (CurrentSelection == row) ActOnDownload(row);
-            else SetIndexTo(v => v == row);
-        }
-
-        private void ActOnDownload(DownloadRowType row)
-        {
-            var entry = row.Entry;
-            switch (ActionFor(row, out _))
-            {
-                case DownloadAction.Retry:
-                    if (Services.Queue == null || Services.Root != DownloadFolder.Current)
-                    {
-                        Notify.Warning("The download folder isn't ready yet. Try again in a moment.");
-                        _ = Services.OpenFolderAsync(DownloadFolder.Current);
-                        return;
-                    }
-                    if (entry.Item != null && entry.Item.State is DownloadState.Failed or DownloadState.Cancelled) Services.Queue.Retry(entry.Item);
-                    else Services.Queue.Enqueue(entry.Song);
-                    break;
-                case DownloadAction.OpenLink:
-                    string url = entry.Item?.ExternalUrl ?? entry.Song.ExternalUrl;
-                    if (!string.IsNullOrEmpty(url)) Application.OpenURL(url);
-                    break;
-                case DownloadAction.FindVideo:
-                    Plugin.FindVideoFor(entry.Folder, $"{entry.Song.Artist} - {entry.Song.Title}");
-                    break;
-            }
-            RefreshDownloads(force: false);
-        }
-
-        /// <summary>Yellow: look for the selected song's music video (a downloaded one without a video).</summary>
-        private void FindVideoForSelected()
-        {
-            if (!(CurrentSelection is DownloadRowType row)) return;
-            if (row.Entry.Section != DownloadsSection.Downloaded || row.Entry.Folder == null)
-            {
-                Notify.Info("Only downloaded songs can get a music video.");
-                return;
-            }
-            if (row.HasVideo)
-            {
-                Notify.Info($"{row.Entry.Song.Title} already has a music video.");
-                return;
-            }
-            Plugin.FindVideoFor(row.Entry.Folder, $"{row.Entry.Song.Artist} - {row.Entry.Song.Title}");
-            RefreshDownloads(force: false);
-        }
-
-        /// <summary>Blue: cancel the selected download, while it's still queued or downloading.</summary>
-        private void CancelSelected()
-        {
-            if (!(CurrentSelection is DownloadRowType row) || row.Entry.Item == null) return;
-            var item = row.Entry.Item;
-            if (item.State is DownloadState.Queued or DownloadState.Downloading or DownloadState.Installing) Services.Queue?.Cancel(item);
-            else if (row.Entry.Section == DownloadsSection.InProgress) Notify.Info("It's already downloaded; it'll be in your library in a moment.");
-        }
-
-        private IReadOnlyList<BrowserPopup.Item> DownloadsOptionItems()
-        {
-            var items = new List<BrowserPopup.Item>();
-            if (CurrentSelection is DownloadRowType row)
-            {
-                var song = row.Entry.Song;
-                if (song.DetailUrl.Length > 0)
-                    items.Add(new BrowserPopup.Item($"Open Song Page on {Services.Sources.Get(song.Source)?.Name ?? song.Source}",
-                        () => Application.OpenURL(song.DetailUrl)));
-                string folder = row.Entry.Folder;
-                if (folder != null && System.IO.Directory.Exists(folder))
-                    items.Add(new BrowserPopup.Item("Open Song Folder", () => FileExplorerHelper.OpenFolder(folder)));
-            }
-            items.Add(new BrowserPopup.Item("Find Videos for All Downloads", FindVideosForEarlierDownloads));
-            if (_entries.Any(e => e.Section == DownloadsSection.Failed))
-            {
-                items.Add(new BrowserPopup.Item("Clear Failed and Cancelled", () =>
-                {
-                    Services.History.Clear();
-                    Services.Queue?.ClearFinished();
-                    RefreshDownloads(force: true);
-                }));
-            }
-            items.Add(new BrowserPopup.Item("Open Download Folder", FolderActions.Open));
-            items.Add(new BrowserPopup.Item("Back to the Song Browser", () => StartCoroutine(NextFrame(() => SetDownloadsMode(false)))));
-            return items;
-        }
-
         private static readonly int[] VideoHeights = { 0, 480, 720, 1080 };
 
         private static string VideoHeightLabel(int height) => height <= 0 ? "Any" : height + "p";
@@ -1234,6 +923,11 @@ namespace YargSongBrowser.UI.Library
             FileExplorerHelper.OpenFolder(folder);
         }
 
+        /// <summary>
+        /// Makes <paramref name="input"/> the download folder. If the old folder has downloads, the page asks first whether
+        /// to move them (Crono141, 2026-12-21): Move takes them along and drops the old folder from YARG's song folders
+        /// once it's empty; Keep leaves them (and the old folder in YARG's song folders), and new songs go to the new one.
+        /// </summary>
         public static async void Change(string input)
         {
             if (_busy || string.IsNullOrWhiteSpace(input)) return;
@@ -1242,17 +936,47 @@ namespace YargSongBrowser.UI.Library
                 Notify.Warning("Wait for the downloads to finish before changing the download folder.");
                 return;
             }
+            string old = DownloadFolder.Current;
+            string target = DownloadFolderRules.Normalize(input, Environment.GetFolderPath(Environment.SpecialFolder.UserProfile));
+            int downloads = 0;
+            // One folder inside the other: moving would put the songs inside themselves, or nowhere new.
+            if (target != null && !DownloadFolderRules.IsSameOrInside(target, old) && !DownloadFolderRules.IsSameOrInside(old, target))
+            {
+                try { downloads = await System.Threading.Tasks.Task.Run(() => LibraryFiles.DownloadsIn(old).Count); }
+                catch (Exception) { downloads = 0; }
+            }
+            var page = UnityEngine.Object.FindAnyObjectByType<SongBrowserMenu>(FindObjectsInactive.Exclude);
+            if (downloads > 0 && page != null && page.isActiveAndEnabled)
+            {
+                page.AskToMoveDownloads(input, target, old, downloads);
+                return;
+            }
+            await Apply(input, old, move: false, keepOld: downloads > 0);
+        }
+
+        /// <summary>Sets the folder, then moves the downloads or remembers the old folder's.</summary>
+        internal static async System.Threading.Tasks.Task Apply(string input, string old, bool move, bool keepOld)
+        {
+            if (_busy) return;
             _busy = true;
             try
             {
                 var outcome = await DownloadFolder.Use(input);
-                if (outcome.Error != null) Notify.Error(outcome.Error);
-                else
+                if (outcome.Error != null)
                 {
-                    Notify.Success($"Downloads go to {outcome.Path}." + (outcome.Note != null ? " " + outcome.Note : ""));
-                    await BrowserServices.Instance.OpenFolderAsync(outcome.Path);
-                    _ = DownloadLibrary.RescanAsync(outcome.Path);
+                    Notify.Error(outcome.Error);
+                    return;
                 }
+                Notify.Success($"Downloads go to {outcome.Path}." + (outcome.Note != null ? " " + outcome.Note : ""));
+                DownloadLibrary.Choices.ForgetEarlierDownloadFolder(outcome.Path);
+                if (move)
+                {
+                    await LibraryActions.MoveDownloads(old, outcome.Path);
+                    return;
+                }
+                if (keepOld) DownloadLibrary.Choices.AddEarlierDownloadFolder(old);
+                await BrowserServices.Instance.OpenFolderAsync(outcome.Path);
+                _ = DownloadLibrary.RescanAsync(outcome.Path);
             }
             catch (Exception e)
             {
