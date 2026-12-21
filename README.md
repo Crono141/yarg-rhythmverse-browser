@@ -2,7 +2,7 @@
 
 A BepInEx 5 plugin for [YARG](https://github.com/YARC-Official/YARG) that adds a **Song Browser** to YARG's main menu: browse, search, preview and download songs from song sites without leaving the game, then play them straight away. It works with a guitar, drums, a gamepad, a mouse or a keyboard. Two stores: [Rhythmverse](https://rhythmverse.co) and [Chorus Encore](https://www.enchor.us).
 
-**Status: 1.2.3 (2026-12-20). Needs nightly YARG** (tested on b4513).
+**Status: 1.3.0 (2026-12-21). Needs nightly YARG** (tested on b4513).
 
 ## What it does
 
@@ -79,6 +79,24 @@ On Windows none of this is needed: BepInEx loads through a `winhttp.dll` next to
 - **Another folder:** Orange (More Options) → **Download Folder** → pick or type a folder. It's added to YARG's song folders too. Songs already downloaded stay where they are.
 - **Taking it out:** if you remove the download folder from YARG's song folders yourself, the plugin leaves it out (it adds each folder once). More Options → **Add Download Folder to YARG's Song Folders** puts it back.
 - **Open Download Folder** (More Options) shows it in your file manager.
+
+### Music videos for downloads
+
+Downloaded songs can get their music video, synced to the chart, from [chvideo](https://github.com/shrunbr/chvideo), a free tool you install separately. After each download that comes without a video, the plugin asks chvideo to find the official video on YouTube, check by its audio that it's the same recording, and add it to the song. It runs in the background, one song at a time; a message says when a video was added, or why not.
+
+Install chvideo once (it needs FFmpeg with its VP8 encoder, and uv):
+
+- **CachyOS / Arch:** `sudo pacman -S --needed ffmpeg uv`, then `uv tool install chvideo`.
+- **Bazzite:** FFmpeg is already there; install uv with `curl -LsSf https://astral.sh/uv/install.sh | sh`, open a new terminal, then `uv tool install chvideo`.
+- **Windows:** `winget install Gyan.FFmpeg` and `winget install astral-sh.uv`, open a new terminal, then `uv tool install chvideo`.
+
+Check FFmpeg can make the videos YARG plays: `ffmpeg -hide_banner -encoders | grep libvpx` should list `libvpx`. Then restart YARG.
+
+In More Options (Orange): **Find Music Videos** (on by default; it says "chvideo Not Installed" until it finds chvideo), **Accept Fan Uploads** (old videos are often only on YouTube as fan re-uploads; lyric videos, covers and live versions are still turned down), **Minimum Video Quality** (480p by default; Any, 720p or 1080p), and **Find Videos for Earlier Downloads**.
+
+Only unpacked charts can get a video. Chorus Encore's `.sng` files and Rock Band CONs are single files with no song folder to put one in; Encore charts that have a video come with it when **Download Video Backgrounds** is on. For a whole existing library, run chvideo on it directly (`chvideo auto <your songs folder>`); doing that in game would take hours. Details: [docs/VIDEOS.md](docs/VIDEOS.md).
+
+YouTube's terms of service don't allow downloading with third-party tools. The plugin doesn't download anything from YouTube itself; it starts chvideo when you've installed it and left Find Music Videos on.
 
 ### After a YARG update
 
@@ -192,6 +210,7 @@ dotnet run --project tools/SongQuery -- search "Iron Maiden" --source encore
 - [yarg-browser](https://github.com/pboutin/yarg-browser) by pboutin (no license): reference only, for request shapes.
 - [Rhythmverse](https://rhythmverse.co) and its chart authors, whose work this browses. The browser shows each song's charter and opens its Rhythmverse page.
 - [Deezer](https://www.deezer.com): the 30-second previews, from its public search API.
+- [chvideo](https://github.com/shrunbr/chvideo) by shrunbr (MIT): finds, syncs and adds the music videos. It's installed separately and run as its own program; none of its code is in the plugin.
 
 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) lists which files started from another project's code.
 

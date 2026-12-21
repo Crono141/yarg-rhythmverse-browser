@@ -67,6 +67,12 @@ namespace YargSongBrowser
         /// <summary>Download a chart's video background with it, where the store has both (Chorus Encore).</summary>
         internal static ConfigEntry<bool> VideoBackgrounds { get; private set; }
 
+        /// <summary>After each download, find the song's music video with chvideo, if it's installed.</summary>
+        internal static ConfigEntry<bool> FindVideos { get; private set; }
+        internal static ConfigEntry<bool> VideoFanUploads { get; private set; }
+        internal static ConfigEntry<int> VideoMinHeight { get; private set; }
+        internal static ConfigEntry<string> ChvideoPath { get; private set; }
+
         /// <summary>30-second previews of the selected song from Deezer.</summary>
         internal static ConfigEntry<bool> Previews { get; private set; }
 
@@ -85,6 +91,18 @@ namespace YargSongBrowser
             VideoBackgrounds = Config.Bind("Downloads", "VideoBackgrounds", true,
                 "Download a chart's video background with it, where the store has a copy with and without (Chorus Encore). " +
                 "Off takes the much smaller copy without the video.");
+            FindVideos = Config.Bind("Videos", "FindForDownloads", true,
+                "After a song downloads, look for its music video with chvideo (https://github.com/shrunbr/chvideo, " +
+                "installed separately) and add it to the song, synced to the chart. Only for unpacked charts that " +
+                "come without a video: a .sng or a Rock Band CON can't take one. Does nothing if chvideo isn't installed.");
+            VideoFanUploads = Config.Bind("Videos", "AcceptFanUploads", true,
+                "Also accept uploads that don't look official, such as fan re-uploads of old videos. Lyric videos, " +
+                "covers, playthroughs and live versions are still turned down, and the audio must match the chart.");
+            VideoMinHeight = Config.Bind("Videos", "MinimumHeight", 480,
+                "Only use videos available in at least this resolution (480, 720, 1080...). 0 takes any size.");
+            ChvideoPath = Config.Bind("Videos", "ChvideoPath", "",
+                "The chvideo program, if it isn't found by itself (on the PATH or in ~/.local/bin, where " +
+                "'uv tool install chvideo' puts it).");
             BrowseStore = Config.Bind("Browse", "Store", "rhythmverse",
                 "The store listed when you browse (no search text): rhythmverse or encore. Searches ask every store.");
             BrowseParts = Config.Bind("Browse", "Parts", BrowseOptions.FullBand,
@@ -116,6 +134,7 @@ namespace YargSongBrowser
         private void Update()
         {
             AnnounceFinishedDownloads();
+            AnnounceFinishedVideos();
             if (_disabled || Time.unscaledTime < _nextPoll) return;
             _nextPoll = Time.unscaledTime + PollInterval;
 
@@ -146,6 +165,7 @@ namespace YargSongBrowser
                     {
                         case Downloads.DownloadState.Installed:
                             _ = AnnounceInstalled(item, name);
+                            FindVideo(item.Folder, name);
                             break;
                         case Downloads.DownloadState.External:
                             Notify.Info($"{name} is hosted on another site. Choose Open Link to get it in your web browser.");
@@ -185,6 +205,66 @@ namespace YargSongBrowser
             catch (Exception e)
             {
                 Log.LogWarning($"Download notification failed: {e.Message}");
+            }
+        }
+
+        private static bool _toldAboutChvideo;
+
+        /// <summary>
+        /// Hands a downloaded song to chvideo to find its music video, if that's switched on, chvideo is installed and
+        /// the song is an unpacked chart without a video. It runs in the background; the result is announced later.
+        /// </summary>
+        internal static void FindVideo(string folder, string name)
+        {
+            try
+            {
+                if (!FindVideos.Value || string.IsNullOrEmpty(folder)) return;
+                if (Downloads.SongVideos.FoldersMissingVideo(folder).Count == 0) return;
+                var finder = BrowserServices.Instance.Videos;
+                if (finder == null)
+                {
+                    if (!_toldAboutChvideo)
+                    {
+                        _toldAboutChvideo = true;
+                        Notify.Info("Install chvideo to give downloads their music videos (see the Song Browser's README).");
+                    }
+                    return;
+                }
+                if (finder.Enqueue(folder, name, BrowserServices.VideoSettings()))
+                    Log.LogInfo($"Looking for a music video for {name} with chvideo.");
+            }
+            catch (Exception e)
+            {
+                Log.LogWarning($"Couldn't start looking for a music video for {name}: {e.Message}");
+            }
+        }
+
+        /// <summary>Results from chvideo, which ran on a worker thread, announced here on the main thread.</summary>
+        private static void AnnounceFinishedVideos()
+        {
+            var finder = BrowserServices.Existing?.Videos;
+            if (finder == null) return;
+            while (finder.TakeFinished(out var result))
+            {
+                try
+                {
+                    if (result.Added)
+                    {
+                        Log.LogInfo($"Added a music video to {result.Name}.");
+                        Notify.Success($"Added a music video to {result.Name}.");
+                        if (DownloadLibrary.Active) _ = DownloadLibrary.RescanAsync(DownloadFolder.Current);
+                    }
+                    else
+                    {
+                        Log.LogInfo($"No music video for {result.Name}: {result.Reason}" +
+                                    (result.LogFile != null ? $" (chvideo's output: {result.LogFile})" : ""));
+                        Notify.Info($"No music video for {result.Name}: {result.Reason}.");
+                    }
+                }
+                catch (Exception e)
+                {
+                    Log.LogWarning($"Music video notification failed: {e.Message}");
+                }
             }
         }
 

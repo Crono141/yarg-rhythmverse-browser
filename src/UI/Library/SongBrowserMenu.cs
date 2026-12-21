@@ -782,6 +782,31 @@ namespace YargSongBrowser.UI.Library
                     ? "Chorus Encore charts download with their video backgrounds."
                     : "Chorus Encore charts download without their video backgrounds (much smaller).");
             }, close: false));
+            bool chvideo = BrowserServices.Instance.Videos != null;
+            items.Add(new BrowserPopup.Item("Find Music Videos: " + (!chvideo ? "chvideo Not Installed" : Plugin.FindVideos.Value ? "On" : "Off"), () =>
+            {
+                if (!chvideo)
+                {
+                    Notify.Info("Install chvideo to give downloads their music videos (see the Song Browser's README).");
+                    return;
+                }
+                Plugin.FindVideos.Value = !Plugin.FindVideos.Value;
+                Notify.Info(Plugin.FindVideos.Value
+                    ? "Each download without a video gets its music video from YouTube, synced by chvideo."
+                    : "Downloads won't get music videos.");
+            }, close: false));
+            if (chvideo && Plugin.FindVideos.Value)
+            {
+                items.Add(new BrowserPopup.Item("Accept Fan Uploads: " + (Plugin.VideoFanUploads.Value ? "On" : "Off"), () =>
+                {
+                    Plugin.VideoFanUploads.Value = !Plugin.VideoFanUploads.Value;
+                }, close: false));
+                items.Add(new BrowserPopup.Item("Minimum Video Quality: " + VideoHeightLabel(Plugin.VideoMinHeight.Value), () =>
+                {
+                    Plugin.VideoMinHeight.Value = NextVideoHeight(Plugin.VideoMinHeight.Value);
+                }, close: false));
+                items.Add(new BrowserPopup.Item("Find Videos for Earlier Downloads", FindVideosForEarlierDownloads));
+            }
             items.Add(new BrowserPopup.Item("Hide Rock Band CONs: " + (Plugin.HideCons.Value ? "On" : "Off"), () =>
             {
                 Plugin.HideCons.Value = !Plugin.HideCons.Value;
@@ -796,6 +821,37 @@ namespace YargSongBrowser.UI.Library
                 items.Add(new BrowserPopup.Item("Add Download Folder to YARG's Song Folders", () => FolderActions.Change(folder)));
             items.Add(new BrowserPopup.Item("Open Download Folder", FolderActions.Open));
             return items;
+        }
+
+        private static readonly int[] VideoHeights = { 0, 480, 720, 1080 };
+
+        private static string VideoHeightLabel(int height) => height <= 0 ? "Any" : height + "p";
+
+        private static int NextVideoHeight(int height)
+        {
+            int index = Array.IndexOf(VideoHeights, height);
+            return VideoHeights[(index + 1) % VideoHeights.Length];
+        }
+
+        // Songs downloaded before videos were found (or while chvideo wasn't installed): every unpacked chart in the
+        // download folder without a video, read off the main thread, then queued one by one.
+        private static async void FindVideosForEarlierDownloads()
+        {
+            string root = DownloadFolder.Current;
+            var folders = await System.Threading.Tasks.Task.Run(() =>
+                System.IO.Directory.Exists(root)
+                    ? System.IO.Directory.EnumerateDirectories(root)
+                        .Where(f => !System.IO.Path.GetFileName(f).StartsWith("."))
+                        .Where(f => YargSongBrowser.Downloads.SongVideos.FoldersMissingVideo(f).Count > 0)
+                        .ToList()
+                    : new System.Collections.Generic.List<string>());
+            if (folders.Count == 0)
+            {
+                Notify.Info("Every download that can take a video has one.");
+                return;
+            }
+            foreach (string folder in folders) Plugin.FindVideo(folder, System.IO.Path.GetFileName(folder));
+            Notify.Info($"Looking for music videos for {folders.Count} downloads in the background. This can take a while.");
         }
     }
 

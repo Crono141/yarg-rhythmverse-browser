@@ -85,6 +85,44 @@ namespace YargSongBrowser.Game
         private RbCon2YargConverter _conConverter;
         private bool _conConverterProbed;
 
+        private VideoFinder _videoFinder;
+        private string _videoFinderFor;
+
+        /// <summary>
+        /// chvideo, for adding music videos to downloads; null if it isn't installed. Looked for again when the
+        /// ChvideoPath setting changes. Inside a Flatpak sandbox the host's PATH can't be searched, so the host is
+        /// asked to run "chvideo" by name if it isn't found in the home folder.
+        /// </summary>
+        public VideoFinder Videos
+        {
+            get
+            {
+                string setting = Plugin.ChvideoPath.Value ?? "";
+                if (_videoFinderFor == setting) return _videoFinder;
+                _videoFinderFor = setting;
+
+                bool windows = Path.DirectorySeparatorChar == '\\';
+                bool flatpak = !windows && File.Exists("/.flatpak-info");
+                string home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+                string exe = Chvideo.Find(setting, Environment.GetEnvironmentVariable("PATH"), home, windows, File.Exists);
+                if (exe == null && flatpak && string.IsNullOrWhiteSpace(setting)) exe = Chvideo.Name;
+
+                _videoFinder = exe == null
+                    ? null
+                    : new VideoFinder(exe, Path.Combine(BepInEx.Paths.CachePath, "YargSongBrowser", "video-logs"), flatpak);
+                Plugin.Log.LogInfo(exe == null
+                    ? "chvideo not found: downloads won't get music videos (docs/VIDEOS.md)."
+                    : $"chvideo: {exe}{(flatpak ? " (run on the host through flatpak-spawn)" : "")}");
+                return _videoFinder;
+            }
+        }
+
+        public static VideoSettings VideoSettings() => new VideoSettings
+        {
+            AllowFanUploads = Plugin.VideoFanUploads.Value,
+            MinHeight = Math.Max(0, Plugin.VideoMinHeight.Value),
+        };
+
         /// <summary>Downloads in progress go here, outside every song folder (docs/LIBRARY.md).</summary>
         public static string WorkFolder => Path.Combine(Path.GetTempPath(), "YargSongBrowser-downloads");
 
